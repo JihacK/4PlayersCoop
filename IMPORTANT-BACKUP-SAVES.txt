@@ -1,0 +1,20 @@
+IMPORTANT: BACK UP YOUR SAVE FILE BEFORE USING THIS MOD
+
+This fork uses the same VODKA Continued data folder and save files as your
+normal VODKA Continued installation.
+
+Before your first launch:
+1. Close VODKA Continued.
+2. Copy your saves folder to another location, for example a backup folder
+   outside the game directory.
+3. Keep the backup until you confirm the co-op build works for you.
+
+A crash, mod bug, or host update can corrupt the shared save file.
+The author of this fork is not responsible for lost saves.
+
+Windows save folder:
+  Use the data folder from launcher-config.json, or
+  %APPDATA%\app.skuza.vodka\data\7952987A\saves
+
+Linux save folder:
+  ${XDG_DATA_HOME:-~/.local/share}/vodka/data/7952987A/saves
