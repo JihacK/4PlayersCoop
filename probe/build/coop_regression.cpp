@@ -17,7 +17,7 @@ std::vector<Ref> shotOwners;
 Vec3 shotStart{}, shotEnd{};
 Ref bulletIgnored{};
 int muzzleIndex = 4;
-int spineIndex = 6, headIndex = 8, poseReads = 0, indexReads = 0;
+int spineIndex = 6, headIndex = 8, frontDoorBone = 45, rearDoorBone = 54, poseReads = 0, indexReads = 0;
 Vec3 headPosition{};
 Vec3 spinePosition{};
 int passengers = 3;
@@ -186,6 +186,15 @@ std::uint64_t* native_call() {
         }
         if (static_cast<std::uint32_t>(args.at(2)) == joaat("skel_head")) {
             result[0] = headIndex;
+            return result;
+        }
+        const auto boneHash = static_cast<std::uint32_t>(args.at(2));
+        if (boneHash == joaat("door_dside_f") || boneHash == joaat("door_pside_f")) {
+            result[0] = static_cast<std::uint64_t>(static_cast<std::int64_t>(frontDoorBone));
+            return result;
+        }
+        if (boneHash == joaat("door_dside_r") || boneHash == joaat("door_pside_r")) {
+            result[0] = static_cast<std::uint64_t>(static_cast<std::int64_t>(rearDoorBone));
             return result;
         }
         result[0] = args.at(0) == 700 ? muzzleIndex : 5;
@@ -2718,6 +2727,30 @@ int main(int argc, char** argv) {
     passengers = 0;
     expect(!choose_vehicle_seat(car, true, {}, seatProtagonist, clones, actor, 200),
            "Reject a vehicle without a passenger seat.");
+    // 2-door pickup / cab seat cap regression: vehicles with front doors but no rear doors
+    // must be capped to front passenger (seat 0) even when GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS > 1.
+    passengers = 3;
+    unavailableSeat = -2;
+    occupants[0] = seatProtagonist.lo;
+    occupants[1] = 9;
+    occupants[2] = occupants[3] = 0;
+    frontDoorBone = 45;
+    rearDoorBone = -1;
+    expect(vehicle_passenger_seat_count(car, true) == 1,
+           "2-door pickup with front doors and no rear doors must cap passenger seats to 1.");
+    expect(!choose_vehicle_seat(car, true, {}, seatProtagonist, clones, actor, 200, true, false, true),
+           "P3 must be blocked cleanly on a 2-door pickup once front passenger seat 0 is taken.");
+    rearDoorBone = 54;
+    expect(vehicle_passenger_seat_count(car, true) == 3,
+           "4-door vehicle with rear doors must keep all passenger seats.");
+    expect(choose_vehicle_seat(car, true, {}, seatProtagonist, clones, actor, 200, true, false, true) == 1,
+           "P3 must board rear seat 1 on a 4-door vehicle.");
+    frontDoorBone = -1;
+    rearDoorBone = -1;
+    expect(vehicle_passenger_seat_count(car, true) == 3,
+           "Open vehicles without front doors must keep reported passenger count.");
+    frontDoorBone = 45;
+    rearDoorBone = 54;
     std::vector<CloneSlot> sparseClones(2);
     sparseClones[0].slotId = 2;
     sparseClones[1].slotId = 0;

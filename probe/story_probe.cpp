@@ -3651,10 +3651,32 @@ bool seat_reserved(Ref vehicle, int seat, const VehicleApproach& playerApproach,
     return false;
 }
 
+int vehicle_passenger_seat_count(Ref vehicle, bool hasBoneIndex = false) {
+    int count = std::clamp(A::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(vehicle), 0, 16);
+    if (hasBoneIndex && count > 1) {
+        // 2-door pickups (e.g. Jason's truck 0xB8A9CFAD) report maxPass=3 including rear/bed seats
+        // whose boarding faults in build 1.0.2.1. If a vehicle has front cab doors but no rear cab
+        // doors, restrict passenger boarding to the front passenger seat (seat 0).
+        const bool hasFrontDoor =
+            A::GET_ENTITY_BONE_INDEX_BY_NAME(vehicle, static_cast<std::int32_t>(joaat("door_dside_f"))) >= 0 ||
+            A::GET_ENTITY_BONE_INDEX_BY_NAME(vehicle, static_cast<std::int32_t>(joaat("door_pside_f"))) >= 0;
+        if (dispatched() && hasFrontDoor) {
+            const bool hasRearDoor =
+                A::GET_ENTITY_BONE_INDEX_BY_NAME(vehicle, static_cast<std::int32_t>(joaat("door_dside_r"))) >= 0 ||
+                A::GET_ENTITY_BONE_INDEX_BY_NAME(vehicle, static_cast<std::int32_t>(joaat("door_pside_r"))) >= 0;
+            if (dispatched() && !hasRearDoor) {
+                count = 1;
+            }
+        }
+    }
+    return count;
+}
+
 std::optional<int> free_passenger_seat(Ref vehicle, bool hasSeatFree,
                                        const VehicleApproach& playerApproach,
-                                       const std::vector<CloneSlot>& clones, Ref actor, std::uint64_t now) {
-    const int count = std::clamp(A::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(vehicle), 0, 16);
+                                       const std::vector<CloneSlot>& clones, Ref actor, std::uint64_t now,
+                                       bool hasBoneIndex = false) {
+    const int count = vehicle_passenger_seat_count(vehicle, hasBoneIndex);
     for (int seat = 0; seat < count; ++seat) {
         if (seat_free(vehicle, seat, hasSeatFree) &&
             !seat_reserved(vehicle, seat, playerApproach, clones, actor, now)) return seat;
@@ -3677,7 +3699,8 @@ bool driver_seat_can_carjack_npc(Ref vehicle, Ref player, const std::vector<Clon
 std::optional<int> choose_vehicle_seat(Ref vehicle, bool hasSeatFree,
                                        const VehicleApproach& playerApproach, Ref player,
                                        const std::vector<CloneSlot>& clones, Ref actor, std::uint64_t now,
-                                       bool allowCarjack = true, bool ownsDriverGuard = false) {
+                                       bool allowCarjack = true, bool ownsDriverGuard = false,
+                                       bool hasBoneIndex = false) {
     // An empty wheel guarded for this actor can be occupied directly even if
     // the engine reports its exclusive reservation as unavailable.
     if (!seat_reserved(vehicle, kDriverSeat, playerApproach, clones, actor, now) &&
@@ -3685,7 +3708,7 @@ std::optional<int> choose_vehicle_seat(Ref vehicle, bool hasSeatFree,
          (allowCarjack && driver_seat_can_carjack_npc(vehicle, player, clones, actor)))) {
         return kDriverSeat;
     }
-    return free_passenger_seat(vehicle, hasSeatFree, playerApproach, clones, actor, now);
+    return free_passenger_seat(vehicle, hasSeatFree, playerApproach, clones, actor, now, hasBoneIndex);
 }
 
 // Only a new routed input edge can start a passenger task. Vehicle approach,
@@ -6169,7 +6192,8 @@ void run(void*) {
                 const auto pos = A::GET_ENTITY_COORDS(car, true);
                 if (!dispatched() || !finite(ppos) || !finite(pos) || ally == clones.end() ||
                     dist_sq(pos, ppos) > kPassengerEntryRadius * kPassengerEntryRadius ||
-                    g_demoTarget || !seat_free(car, seat, hasSeatFree) || !dispatched() ||
+                    g_demoTarget || seat >= vehicle_passenger_seat_count(car, hasBoneIndex) ||
+                    !seat_free(car, seat, hasSeatFree) || !dispatched() ||
                     seat_reserved(car, seat, {}, clones, player, tNow)) {
                     api->log("story_probe: P1 passenger fallback skipped, no eligible seat or driver");
                     boarding = {};
@@ -6218,7 +6242,7 @@ void run(void*) {
                  seat_reserved(nearest, kDriverSeat, {}, clones, player, tNow));
             passengerEntry.redirect(occupiedNearby || boarding.pending());
             if (requested && !wasPending && occupiedNearby) {
-                const auto seat = free_passenger_seat(nearest, hasSeatFree, {}, clones, player, tNow);
+                const auto seat = free_passenger_seat(nearest, hasSeatFree, {}, clones, player, tNow, hasBoneIndex);
                 const Ref wheel = A::GET_PED_IN_VEHICLE_SEAT(nearest, kDriverSeat);
                 if (!seat) {
                     set_status("No free passenger seats");
@@ -6892,7 +6916,7 @@ void run(void*) {
                 }
                 clear_clone_veh_target(c);
                 if (conflict && !cancel) {
-                    const auto seat = free_passenger_seat(vehicle, hasSeatFree, playerApproach, clones, c.actor, tNow);
+                    const auto seat = free_passenger_seat(vehicle, hasSeatFree, playerApproach, clones, c.actor, tNow, hasBoneIndex);
                     if (seat && finite(cpos) &&
                         dist_sq(cpos, A::GET_ENTITY_COORDS(vehicle, true)) <= kPassengerEntryRadius * kPassengerEntryRadius) {
                         if (seat_clone(c, vehicle, *seat, tNow)) {
@@ -6916,7 +6940,7 @@ void run(void*) {
                     cancel_vehicle_entry(c.actor);
                     clear_clone_veh_target(c);
                     if (valid(victimCar) && A::DOES_ENTITY_EXIST(victimCar)) {
-                        const auto seat = free_passenger_seat(victimCar, hasSeatFree, playerApproach, clones, c.actor, tNow);
+                        const auto seat = free_passenger_seat(victimCar, hasSeatFree, playerApproach, clones, c.actor, tNow, hasBoneIndex);
                         if (seat && seat_clone(c, victimCar, *seat, tNow)) {
                             lock_clone_ai(c.actor, player, c.usesNpcAppearance);
                         }
@@ -6933,7 +6957,7 @@ void run(void*) {
                     int targetSeat = c.assignedSeat;
                     if (targetSeat < kDriverSeat || seat_occupied(c.assignedVeh, targetSeat, c.actor) ||
                         seat_reserved(c.assignedVeh, targetSeat, playerApproach, clones, c.actor, tNow)) {
-                        const auto fallback = free_passenger_seat(c.assignedVeh, hasSeatFree, playerApproach, clones, c.actor, tNow);
+                        const auto fallback = free_passenger_seat(c.assignedVeh, hasSeatFree, playerApproach, clones, c.actor, tNow, hasBoneIndex);
                         targetSeat = fallback ? *fallback : -2;
                     }
                     if (targetSeat >= kDriverSeat) {
@@ -6949,7 +6973,7 @@ void run(void*) {
                     const Ref vehicle = A::GET_VEHICLE_PED_IS_USING(c.actor, false);
                     if (valid(vehicle) && A::DOES_ENTITY_EXIST(vehicle)) {
                         if (canBoardAsPassenger && unseated_rider(vehicle, c.actor, player, clones)) {
-                            const auto seat = free_passenger_seat(vehicle, hasSeatFree, playerApproach, clones, c.actor, tNow);
+                            const auto seat = free_passenger_seat(vehicle, hasSeatFree, playerApproach, clones, c.actor, tNow, hasBoneIndex);
                             if (seat) {
                                 if (seat_clone(c, vehicle, *seat, tNow)) {
                                     api->log("story_probe: moved unseated rider to free passenger seat");
@@ -6995,13 +7019,15 @@ void run(void*) {
                         if (finite(playerCarPos) && prefer_protagonist_vehicle(dist_sq(cpos, playerCarPos), otherDistanceSq)) {
                             preferredSeat = choose_vehicle_seat(playerVehicle, hasSeatFree, playerApproach,
                                                                  player, clones, c.actor, tNow, false,
-                                                                 exclusiveDriver.active_for(playerVehicle, c.actor));
+                                                                 exclusiveDriver.active_for(playerVehicle, c.actor),
+                                                                 hasBoneIndex);
                             if (preferredSeat) vehicle = playerVehicle;
                         }
                     }
                     if (valid(vehicle)) {
                         const auto seat = preferredSeat ? preferredSeat :
-                            choose_vehicle_seat(vehicle, hasSeatFree, playerApproach, player, clones, c.actor, tNow);
+                            choose_vehicle_seat(vehicle, hasSeatFree, playerApproach, player, clones, c.actor, tNow,
+                                                true, false, hasBoneIndex);
                         if (!seat) {
                             set_status("No free passenger seats");
                             continue;

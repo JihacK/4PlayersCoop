@@ -2,6 +2,23 @@
 
 All notable changes to 4PlayersCoop are documented here, following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.2.0]
+
+Stable release for **Vodka-Continued 1.1.3** (`53ed9997` / `vodka-continued-1.1.3`).
+
+### Added
+
+- Ported the 4PlayersCoop host patches (`patches/vodka-continued-coop.patch`) onto [ClemEsBot1/vodka-continued](https://codefloe.com/ClemEsBot1/vodka-continued) `1.1.3`: hosted ScriptHook VI startup, independent multi-controller XInput + PlayStation HID slot tracking, driver vehicle camera & rumble mirroring, pause isolation, passenger combat trigger suppression, boarding press consumption, and scene camera reservation.
+- Updated `scripts/launch-coop.ps1` to recognize Vodka-Continued `PROVENANCE.json`, verify `D3D12\D3D12Core.dll` and the local `shader-replace/` pack, resolve `bindings.ini` and optional `dlss`/`fsr`/`xess`/`streamline` folders beside the host or game `bin/`, and check for running `vodka-continued` / `vodka-continued-launcher` processes.
+
+### Fixed
+
+- Prevented a game crash when P3/P4 tried to board rear/bed seats (`seat >= 1`) on 2-door pickups (such as Jason's truck) that report extra passenger seats without rear cab doors (`vehicle_passenger_seat_count` now checks rear door bones via `GET_ENTITY_BONE_INDEX_BY_NAME` and cleanly caps 2-door cab vehicles to front passenger `seat = 0`, while keeping full 4-player boarding on 4-door vehicles and open vehicles).
+
+### Changed
+
+- Ships the verified ABI 1.8 `shvi_core.dll` from `v2.1.0` and the updated `story_probe.asi` with all v2.1.0 gameplay, driving, combat, and stability improvements preserved.
+
 ## [2.1.0]
 
 Stable release for VODKA v0.7.3. Includes the gameplay changes tested in v2.0.3-beta and v2.0.4.

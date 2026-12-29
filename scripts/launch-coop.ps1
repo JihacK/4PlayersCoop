@@ -16,10 +16,12 @@ $manifest = Join-Path $root 'SHA256SUMS.txt'
 $provenancePath = Join-Path $root 'PROVENANCE.json'
 
 if (-not (Test-Path -LiteralPath $provenancePath -PathType Leaf)) {
-    throw "Missing PROVENANCE.json in $root. Extract the complete 4PlayersCoop Windows ZIP into your VODKA v0.7.3 folder."
+    throw "Missing PROVENANCE.json in $root. Extract the complete 4PlayersCoop package for your host."
 }
 $provenance = Get-Content -Raw -Encoding UTF8 -LiteralPath $provenancePath | ConvertFrom-Json
 if ($provenance.abi -ne '1.8') { throw 'Expected co-op ABI 1.8' }
+$continued = $provenance.host.name -eq 'vodka-continued'
+$hostLabel = if ($continued) { "Vodka-Continued $($provenance.host.version)" } else { 'VODKA v0.7.3' }
 
 $components = @{
     'vodka-coop.exe' = $coopExe
@@ -39,7 +41,7 @@ foreach ($name in $components.Keys) {
     }
 }
 
-# Locate VODKA's launcher-config.json (portable install beside vodka.exe first, then standard AppData install).
+# Both hosts use the same identifier. Prefer the portable config beside the host.
 $vodkaAppData = if ($env:APPDATA) { Join-Path $env:APPDATA 'app.skuza.vodka' } else { $root }
 $configPath = $null
 foreach ($candidate in @(
@@ -90,6 +92,25 @@ $bindingsPath = if ($config -and $config.paths -and $config.paths.bindings) { [s
                 else { Join-Path $root 'bindings.ini' }
 $shaderReplaceDir = if ($config -and $config.paths -and $config.paths.shaderReplace) { [string]$config.paths.shaderReplace }
                     else { Join-Path $root 'shader-replace' }
+if ($continued) {
+    # An inherited launcher override can point at another version's shader pack.
+    $shaderReplaceDir = Join-Path $root 'shader-replace'
+    if (-not (Test-Path -LiteralPath (Join-Path $root 'D3D12\D3D12Core.dll') -PathType Leaf)) {
+        throw 'Missing D3D12\D3D12Core.dll. Open Vodka-Continued Launcher once to install D3D12 (or run scripts\get-runtimes.ps1 -Components D3D12).'
+    }
+    if (-not (Get-ChildItem -LiteralPath $shaderReplaceDir -File -Filter '*.dxil' -ErrorAction SilentlyContinue)) {
+        throw "Missing Vodka-Continued shader pack in $shaderReplaceDir."
+    }
+    if (-not $config.paths.bindings -or -not (Test-Path -LiteralPath $bindingsPath -PathType Leaf)) {
+        foreach ($dir in $resolvedGameDir, $dataDir, $root) {
+            $candidate = Join-Path $dir 'bindings.ini'
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                $bindingsPath = $candidate
+                break
+            }
+        }
+    }
+}
 
 $console = if ($SeriesS) { 'series-s' }
            elseif ($SeriesX) { 'series-x' }
@@ -109,13 +130,21 @@ if (Test-Path -LiteralPath $bindingsPath -PathType Leaf) { $env:LARP_MNK_BINDING
 if (Test-Path -LiteralPath $shaderReplaceDir -PathType Container) { $env:LARP_SHADER_REPLACE = $shaderReplaceDir }
 
 foreach ($pair in @{
-    LARP_DLSS_PATH = 'dlss'
-    LARP_FSR_PATH = 'fsr'
-    LARP_XESS_PATH = 'xess'
-    LARP_STREAMLINE_DIR = 'streamline'
+    LARP_DLSS_PATH = @('dlss', 'nvngx_dlss.dll')
+    LARP_FSR_PATH = @('fsr', 'amd_fidelityfx_loader_dx12.dll')
+    LARP_XESS_PATH = @('xess', 'libxess.dll', 'libxess_fg.dll')
+    LARP_STREAMLINE_DIR = @('streamline', 'sl.interposer.dll')
 }.GetEnumerator()) {
-    $dir = Join-Path $root $pair.Value
-    if (Test-Path -LiteralPath $dir -PathType Container) {
+    $folder, $markers = $pair.Value
+    $dir = Join-Path $root $folder
+    if ($continued) {
+        foreach ($candidate in $dir, (Join-Path $resolvedGameDir "bin\$folder")) {
+            if ($markers | Where-Object { Test-Path -LiteralPath (Join-Path $candidate $_) -PathType Leaf }) {
+                Set-Item "Env:$($pair.Key)" $candidate
+                break
+            }
+        }
+    } elseif (Test-Path -LiteralPath $dir -PathType Container) {
         Set-Item "Env:$($pair.Key)" $dir
     }
 }
@@ -160,13 +189,18 @@ if ($Check) {
     $report = & $coopExe config
     $report
     if ($LASTEXITCODE -or ($report -match 'POLICY VIOLATION')) { throw 'Host configuration check failed' }
+    Write-Host "$hostLabel | ABI $($provenance.abi) | SHA-256 OK for all three components"
+    if ($continued) {
+        Write-Host "Shaders: $shaderReplaceDir"
+        Write-Host "Bindings: $env:LARP_MNK_BINDINGS"
+    }
     Write-Host "Config: $(if ($configPath) { $configPath } else { 'defaults / game-dir.txt' })"
     Write-Host "Game:   $title ($console)"
     Write-Host "SHVI:   $runtime"
     exit 0
 }
 
-if (Get-Process -Name vodka,vodka-coop,vodka-launcher -ErrorAction SilentlyContinue) {
+if (Get-Process -Name vodka,vodka-coop,vodka-launcher,vodka-continued,vodka-continued-launcher -ErrorAction SilentlyContinue) {
     throw 'Close VODKA and its launcher before starting 4PlayersCoop.'
 }
 
@@ -183,7 +217,7 @@ if ($config -and $config.launch -and $config.launch.streamBudget) {
 $arguments += '--'
 if ($skipIntro) { $arguments += '-skipToIIS' }
 
-Write-Host "4PlayersCoop $($provenance.version) for VODKA v0.7.3 (by @vyksav)"
+Write-Host "4PlayersCoop $($provenance.version) for $hostLabel (by @vyksav)"
 Write-Host 'Open Co-op Menu in-game with F8 or LB/L1 + D-pad Left (default controller shortcut)'
 Write-Host "Game:   $title ($console)"
 Write-Host "Data:   $dataDir"

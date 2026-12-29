@@ -2,17 +2,28 @@
 
 Experience GTA VI Story Mode with up to three friends through shared-screen cooperative gameplay. Play locally on the same PC or remotely using input-streaming tools, without dedicated multiplayer servers.
 
-**[Download v2.1.0 for Windows x64](https://github.com/vyksav/4PlayersCoop/releases/tag/v2.1.0)** · Stable release for **VODKA v0.7.3**
+**[Download v2.2.0 for Windows x64](https://github.com/vyksav/4PlayersCoop/releases/tag/v2.2.0)** · Stable release for **Vodka-Continued 1.1.3**
 
-> **Using LarpCity 1.2.4?** `v2.1.0` targets **VODKA v0.7.3** (the successor to LARP) and is **not compatible with LARP v1.2.4**. If you still play on LarpCity 1.2.4, use [4PlayersCoop v1.1.0](https://github.com/vyksav/4PlayersCoop/releases/tag/v1.1.0).
+> **Using an older host or legacy GPU?** `v2.2.0` targets **Vodka-Continued 1.1.3** (the active continuation of VODKA). For **VODKA v0.7.3** use [v2.1.0](https://github.com/vyksav/4PlayersCoop/releases/tag/v2.1.0); for **LarpCity 1.2.4** use [v1.1.0](https://github.com/vyksav/4PlayersCoop/releases/tag/v1.1.0); for **GTX 10-series / Pascal / RDNA 1** GPUs without native Mesh Shaders, see [v2.1.0-legacy-test.1](https://github.com/vyksav/4PlayersCoop/releases/tag/v2.1.0-legacy-test.1).
 
-[Screenshots & video](#screenshots--gameplay-video) · [Installation](#clean-installation) · [Upgrade from v2.0.x](#upgrading-from-v20x) · [Upgrading from v1.1.0](#upgrading-from-v110-larpcity-124) · [Full controls](CONTROLS.md) · [Changelog](CHANGELOG.md) · [Support](#support-and-bug-reports)
+[Screenshots & video](#screenshots--gameplay-video) · [Installation](#clean-installation) · [Upgrade from v2.1.0](#upgrading-from-v210-vodka-v073) · [Upgrading from v1.1.0](#upgrading-from-v110-larpcity-124) · [Full controls](CONTROLS.md) · [Changelog](CHANGELOG.md) · [Support](#support-and-bug-reports)
 
 ![Shared-screen co-op in GTA VI Story Mode](docs/GTAVI-Coop-Image1.jpg)
 
-With feedback from the community beta tests, we consider **v2.1.0 our most stable and complete release yet for gameplay, performance and the overall co-op experience**.
+## Official Trailer
 
-## What's new since v2.0.2
+https://github.com/user-attachments/assets/333f7ef8-4972-44cc-89b5-253429a5bd51
+
+**v2.2.0** migrates 4PlayersCoop to **Vodka-Continued 1.1.3** while keeping all gameplay, driving, combat, and stability improvements introduced in **v2.1.0**.
+
+## What's new in v2.2.0
+
+- **Vodka-Continued 1.1.3 host baseline:** ports all 4PlayersCoop host patches (ScriptHook VI hosted startup, independent multi-controller XInput + PlayStation HID routing, driver vehicle camera & rumble mirroring, pause isolation, passenger combat trigger gating, and scene camera reservation) onto [ClemEsBot1/vodka-continued](https://codefloe.com/ClemEsBot1/vodka-continued) (`vodka-continued-1.1.3` / `53ed9997`), compiled with `x86-64-v3`, fat LTO, and remapped paths.
+- **Vodka-Continued launcher integration:** `Play-Coop.cmd` validates `D3D12\D3D12Core.dll` and the Vodka-Continued `shader-replace/` pack, resolves `bindings.ini` and optional `dlss`/`fsr`/`xess`/`streamline` folders beside the host or game `bin/`, and guards against launching while `vodka-continued` or `vodka-continued-launcher` is running.
+- **2-door pickup boarding crash fix:** prevents P3/P4 from crashing when attempting to board invalid rear/bed seats on 2-door pickups (such as Jason's truck), cleanly capping 2-door cab vehicles to the front passenger seat (`seat = 0`) while keeping full 4-player boarding on 4-door and open vehicles.
+- **ABI 1.8 co-op core & updated plugin:** ships the verified `v2.1.0` `shvi_core.dll` and the updated `story_probe.asi` with all v2.1.0 co-op features preserved.
+
+## Highlights from v2.1.0
 
 **Driving and camera**
 
@@ -51,7 +62,7 @@ With feedback from the community beta tests, we consider **v2.1.0 our most stabl
 
 ## Features
 
-- Local co-op for 2, 3 or 4 players on **VODKA v0.7.3** (`x86-64-v3`, fat LTO).
+- Local co-op for 2, 3 or 4 players on **Vodka-Continued 1.1.3** (`x86-64-v3`, fat LTO).
 - Automatic dynamic shared camera with live movement while the Co-op Menu is open.
 - Simultaneous **XInput + native PlayStation HID** (DualShock 4 / DualSense) and keyboard/mouse input routing with individual slot assignments.
 - Isolated pause control: only **P1** (on P1's assigned device) and **Keyboard** (`Esc` / `P`) can pause the game; P2–P4 controllers cannot accidentally trigger pause.
@@ -68,9 +79,9 @@ With feedback from the community beta tests, we consider **v2.1.0 our most stabl
 
 | Component | What you need |
 | --- | --- |
-| Platform | Windows 10/11 x64 on an **x86-64-v3 (AVX2)** CPU with a working **VODKA v0.7.3** installation (portable or installed) and its runtime prerequisites (D3D12 Agility SDK, DLSS/FSR/XeSS as configured) |
+| Platform | Windows 10/11 x64 on an **x86-64-v3 (AVX2)** CPU with a working **Vodka-Continued 1.1.3** installation (portable or installed) and its runtime prerequisites (D3D12 Agility SDK, SDL3, DLSS/FSR/XeSS as configured) |
 | Game | Your own GTA VI Xbox Series build `1.0.2.1` with `game_scarlett_master.exe` (PE timestamp `1794606036`) |
-| Host baseline | **VODKA v0.7.3** (`bd9b7c28`). Not compatible with LARP v1.2.4 (use `v1.1.0` for LARP) or other unverified VODKA versions/forks. |
+| Host baseline | **Vodka-Continued 1.1.3** (`53ed9997`). Not compatible with VODKA v0.7.3 (use `v2.1.0`), LARP v1.2.4 (use `v1.1.0`), or unverified forks. |
 | Input | One device per simultaneous player. Keyboard and mouse count as one device. Supports Xbox/XInput and native USB/Bluetooth PlayStation controllers simultaneously. See [controller mappings](CONTROLS.md). |
 
 Co-op runs in offline Story Mode. Everyone shares one view. Remote desktop tools such as Parsec can stream the host's session and forward inputs. Assign each guest only their own device. The mod has no built-in network multiplayer or split-screen.
@@ -79,12 +90,12 @@ Co-op runs in offline Story Mode. Everyone shares one view. Remote desktop tools
 
 ## Clean installation
 
-1. Set up **VODKA v0.7.3** (portable ZIP or Windows installer) in its own folder. Open **VODKA Launcher** once, configure your game folder (`game_scarlett_master.exe`), install the recommended runtimes (`D3D12`, `DLSS`/`FSR`, etc.), confirm that Story Mode starts, and then **close both the game and VODKA Launcher**.
-2. Download `4PlayersCoop-v2.1.0-Windows-x64.zip` and the release's `SHA256SUMS.txt` from [GitHub Releases](https://github.com/vyksav/4PlayersCoop/releases). In PowerShell, run `Get-FileHash .\4PlayersCoop-v2.1.0-Windows-x64.zip -Algorithm SHA256` and compare the result with the ZIP's entry. Stop if they differ.
-3. Extract the **entire Windows ZIP** directly into your **VODKA v0.7.3** folder (beside `vodka.exe` and `vodka-launcher.exe`). You should see `Play-Coop.cmd`, `vodka-coop.exe`, `PROVENANCE.json`, `SHA256SUMS.txt`, `scripts/`, and `runtime/` beside `vodka.exe`. Keep the downloaded outer checksum file elsewhere.
-4. Make sure `vodka.exe` and `vodka-launcher.exe` are closed, then run **Play-Coop.cmd**. Once you can move in Story Mode, press **F8** (or **LB/L1 + D-pad Left** by default) and select **P2 → Create P2**.
+1. Set up **Vodka-Continued 1.1.3** in its own folder. Open **Vodka-Continued Launcher** once, configure your game folder (`game_scarlett_master.exe`), install the recommended runtimes (`D3D12`, `SDL3`, `DLSS`/`FSR`, etc.), confirm that Story Mode starts, and then **close both the game and Vodka-Continued Launcher**.
+2. Download `4PlayersCoop-v2.2.0-Windows-x64.zip` and the release's `SHA256SUMS.txt` from [GitHub Releases](https://github.com/vyksav/4PlayersCoop/releases). In PowerShell, run `Get-FileHash .\4PlayersCoop-v2.2.0-Windows-x64.zip -Algorithm SHA256` and compare the result with the ZIP's entry. Stop if they differ.
+3. Extract the **entire Windows ZIP** directly into your **Vodka-Continued 1.1.3** folder (beside `vodka-continued.exe` and `vodka-continued-launcher.exe`). You should see `Play-Coop.cmd`, `vodka-coop.exe`, `PROVENANCE.json`, `SHA256SUMS.txt`, `scripts/`, and `runtime/` beside `vodka-continued.exe`. Keep the downloaded outer checksum file elsewhere and keep Vodka-Continued's `shader-replace/` folder intact.
+4. Make sure `vodka-continued.exe` and `vodka-continued-launcher.exe` are closed, then run **Play-Coop.cmd**. Once you can move in Story Mode, press **F8** (or **LB/L1 + D-pad Left** by default) and select **P2 → Create P2**.
 
-`Play-Coop.cmd` reads your VODKA `launcher-config.json` automatically (portable folder first, then `%APPDATA%\app.skuza.vodka\launcher-config.json`) so your game path, saves, shader cache, resolution, DLSS/FSR/XeSS/Streamline/MFG settings, and bindings carry over automatically. It also verifies `vodka-coop.exe`, `runtime/shvi/shvi_core.dll`, and `runtime/shvi/plugins/story_probe.asi` against both `SHA256SUMS.txt` and `PROVENANCE.json` on every launch.
+`Play-Coop.cmd` reads your `launcher-config.json` automatically (portable folder first, then `%APPDATA%\app.skuza.vodka\launcher-config.json`) so your game path, saves, shader cache, resolution, DLSS/FSR/XeSS/Streamline/MFG settings, and bindings carry over automatically. It also verifies `vodka-coop.exe`, `runtime/shvi/shvi_core.dll`, and `runtime/shvi/plugins/story_probe.asi` against both `SHA256SUMS.txt` and `PROVENANCE.json` on every launch.
 
 To verify your paths and hashes without starting the game, run:
 
@@ -92,17 +103,17 @@ To verify your paths and hashes without starting the game, run:
 .\Play-Coop.cmd -Check
 ```
 
-## Upgrading from v2.0.x
+## Upgrading from v2.1.0 (VODKA v0.7.3)
 
-Close the game and VODKA Launcher. Back up `runtime/shvi/coop.ini`, then extract the complete [v2.1.0 Windows ZIP](https://github.com/vyksav/4PlayersCoop/releases/download/v2.1.0/4PlayersCoop-v2.1.0-Windows-x64.zip) into your VODKA v0.7.3 folder. Copy your preferred settings into the new INI so you keep the new shortcut options. Run `Play-Coop.cmd -Check` before playing.
+Close the game and any VODKA launcher. Back up your saves and `runtime/shvi/coop.ini`. Install **Vodka-Continued 1.1.3** in a fresh folder (do not extract Vodka-Continued over an old VODKA v0.7.3 folder), verify it launches once, close it, and then extract the complete [v2.2.0 Windows ZIP](https://github.com/vyksav/4PlayersCoop/releases/download/v2.2.0/4PlayersCoop-v2.2.0-Windows-x64.zip) into that Vodka-Continued folder. Copy your preferred settings into `runtime/shvi/coop.ini` and run `Play-Coop.cmd -Check` before playing.
 
 ## Upgrading from v1.1.0 (LarpCity 1.2.4)
 
 1. Close LARP / VODKA completely and back up your old `profile/` folder (saves and `coop-input.cfg`) and `runtime/shvi/coop.ini` outside the destination.
-2. Set up a fresh **VODKA v0.7.3** folder (never extract VODKA files on top of an old LarpCity folder or reuse old LARP shader caches).
-3. Use VODKA Launcher's **PC Setup** page to import your LarpCity saves (or copy your save files into VODKA's `data/7952987A/saves/` folder), verify Story Mode loads cleanly, and close VODKA Launcher.
-4. Extract `4PlayersCoop-v2.1.0-Windows-x64.zip` into the VODKA v0.7.3 folder and transfer your preferred settings into `runtime/shvi/coop.ini` (leaving new keys/defaults intact).
-5. Launch via **Play-Coop.cmd**, reassign devices in **F8 → P1 / P2–P4 → Device** if needed (assignments save to `coop-input.cfg` inside VODKA's `data` directory), and confirm your save works.
+2. Set up a fresh **Vodka-Continued 1.1.3** folder (never extract Vodka-Continued files on top of an old LarpCity folder or reuse old LARP shader caches).
+3. Import your LarpCity saves into Vodka-Continued's `data/7952987A/saves/` folder, verify Story Mode loads cleanly, and close the launcher.
+4. Extract `4PlayersCoop-v2.2.0-Windows-x64.zip` into the Vodka-Continued 1.1.3 folder and transfer your preferred settings into `runtime/shvi/coop.ini` (leaving new keys/defaults intact).
+5. Launch via **Play-Coop.cmd**, reassign devices in **F8 → P1 / P2–P4 → Device** if needed (assignments save to `coop-input.cfg` inside the `data` directory), and confirm your save works.
 
 ## Mod Menu and configuration
 

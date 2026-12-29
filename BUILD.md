@@ -1,98 +1,103 @@
-# Building 4PlayersCoop v2.1.0 for Windows x64
+# Building 4PlayersCoop v2.2.0 for Windows x64
 
-For installation, use the compiled Windows ZIP from [GitHub Releases](https://github.com/vyksav/4PlayersCoop/releases) and the [player guide](README.md). This document covers the **v2.1.0** build targeting **VODKA v0.7.3** (`x86-64-v3`).
+For installation, use the compiled Windows ZIP from [GitHub Releases](https://github.com/vyksav/4PlayersCoop/releases) and the [player guide](README.md). This document covers the **v2.2.0** build targeting **Vodka-Continued 1.1.3** (`x86-64-v3`, fat LTO).
 
 ## Choose the source
 
-- **Historical LARP releases.** For `v1.1.0` (LarpCity 1.2.4), use its [GitHub Release](https://github.com/vyksav/4PlayersCoop/releases/tag/v1.1.0) and Corresponding Source archive. For the initial `v1.0.0` release, no Corresponding Source archive exists; only the reconstructed patch in `patches/larp-v1.0.0-reconstructed.patch` is available, and exact correspondence to the original `v1.0.0` `larp-coop.exe` remains unverified.
-- **Current checkout.** Start with the validation workflow below. It prepares pinned dependencies, applies and reverse-checks all patches, compiles the host/core/plugin, runs Rust and CTest suites, and creates a local validation pair.
-- **Matching v2.1.0 Corresponding Source ZIP.** Follow the [offline rebuild](#rebuild-the-corresponding-source-without-network-access). This archive already includes prepared sources and vendored Rust dependencies.
+- **Matching v2.2.0 Corresponding Source ZIP.** Extract `4PlayersCoop-v2.2.0-Corresponding-Source.zip` to a short path (such as `C:\coop`) and follow [Rebuild from Corresponding Source](#rebuild-from-corresponding-source-offline). All patches, vendored Rust crates, FidelityFX shader inputs, and C++ trees are already staged.
+- **Current checkout.** Follow [Build from a checkout](#build-from-a-checkout) using the pinned upstream commits below.
+- **Historical releases.** For `v2.1.0` (VODKA v0.7.3) or `v1.1.0` (LarpCity 1.2.4), use their respective [GitHub Releases](https://github.com/vyksav/4PlayersCoop/releases) and Corresponding Source archives. For `v1.0.0`, no Corresponding Source archive exists; only `patches/larp-v1.0.0-reconstructed.patch` is available, and exact correspondence to the original `v1.0.0` `larp-coop.exe` remains unverified.
 
-## Toolchain and dependencies
+## Toolchain and pinned inputs
 
-Use a fresh x64 Developer PowerShell for VS 2022 with MSVC v143, MASM, Windows SDK 10.0.22621.0 (including DXC), CMake 3.24+, Git, Python 3.11+, and rustup with **Rust 1.98.1** (`x86_64-pc-windows-msvc`). Tested with toolset 14.42.34433, compiler 19.42.34435, and CMake 3.29.5. Use a stock toolchain environment without custom compiler wrappers or flags. No game installation is needed.
+Use a fresh x64 Developer PowerShell for VS 2022 with MSVC v143, MASM, Windows SDK `10.0.22621.0`, CMake 3.24+, Git, rustup with **Rust 1.98.1** (`x86_64-pc-windows-msvc`), and [Microsoft standalone DXC](https://github.com/microsoft/DirectXShaderCompiler/releases) (tested with `dxc_2026_11_26.zip`, file version `1.10.2611.19`; keep `dxil.dll` beside `dxc.exe`). Use a **short path** (e.g. `C:\coop`) to avoid DXC include path limits.
 
-Ensure MSBuild, CTest, the SDK resource compiler, and the x64 compiler/assembler are on `PATH`. The build script locates DXC in the selected Windows SDK. Pinned source archives in `scripts/upstream.json` are:
+| Input | Pin / SHA-256 |
+| --- | --- |
+| [Vodka-Continued source](https://codefloe.com/ClemEsBot1/vodka-continued) | `main` commit `53ed9997baef85e850350df3c2cb2074ce408785` (identical code to tag `vodka-continued-1.1.3` `b2676aa6`, README only differs) |
+| Host co-op patch | `patches/vodka-continued-coop.patch` (`8df9114d27fe921b82db5b6c3837906a1424e86733372c857e8cc6167f2cfe08`) |
+| Core & SDK C++ trees (ScriptHook VI ABI 1.8 + idle overlay, MinHook, ImGui, Zycore, Zydis) | `4PlayersCoop-v2.1.0-Corresponding-Source.zip` (`4bd66043054d1ea26b29b0b51188882f9733733757c92af1c1efeb05bbabcf31`) |
+| FidelityFX SDK v2.4.0 shader inputs | `GPUOpen-LibrariesAndSDKs/FidelityFX-SDK` commit `7539ae8b6568ad29ed78a753404351daf3b5cca7` (fetched via `scripts/fetch-ffx.ps1`) |
 
-- **VODKA v0.7.3** (`skuza-oss/vodka` `bd9b7c28d36625fc541f960445a4099ea6f001ff`), patched with `patches/vodka-v0.7.3-coop.patch`.
-- **Core & SDK trees** (ScriptHook VI, MinHook, Dear ImGui, Zycore, Zydis) extracted from the pinned `4PlayersCoop-v1.1.0-Corresponding-Source.zip` archive, verified in reverse against `patches/minhook-coop.patch` and `patches/scripthook-vi-coop.patch`, and patched with `patches/shvi-idle-overlay.patch`.
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full credits and licenses.
 
-See [third-party notices](THIRD_PARTY_NOTICES.md) for full credits and licenses.
+## Rebuild from Corresponding Source (offline)
 
-## Validate a checkout
-
-From the checkout root choose a **new** directory on a local drive. The process temporarily assigns a free drive letter to shorten paths. Keep the work directory outside the checkout or under ignored `probe/build/`.
-
-~~~powershell
-$work = Join-Path $PWD 'probe/build/validation'
-python -B scripts/package-release.py --work $work
-if ($LASTEXITCODE) { throw 'Validation failed' }
-Get-Content "$work/dist/SHA256SUMS.txt"
-~~~
-
-Default runs use the working files on top of `HEAD` and label both ZIPs `v2.1.0-validation`. For offline builds add `--cache PATH` pointing to a directory containing `vodka-upstream.zip` and `4PlayersCoop-v1.1.0-Corresponding-Source.zip` and set `CARGO_HOME` to a populated Cargo cache. Changed archive bytes fail closed. Review upstream changes and `REVIEWED_DEPS_FINGERPRINT` in `scripts/stage.py` together before updating either.
-
-The pipeline checks all patches in reverse, validates ScriptHook ABI 1.8, and locks all prepared dependencies by path and content. Cargo vendors the locked crates and compiles frozen with `-C target-cpu=x86-64-v3`, fat LTO, single codegen unit, path remapping, and a fresh home/target directory. CMake builds `shvi_core.dll` and `story_probe.asi` against the same patched SDK with disconnected FetchContent. Do not commit EXE, DLL, or ASI files.
-
-## Rebuild the corresponding source without network access
-
-Extract the entire `4PlayersCoop-v2.1.0-Corresponding-Source.zip` to a new directory. From its root verify its manifest, map an unused drive (example `Z:`), and run the same build and tests. Keep `.cargo/config.toml` and `source/vendor` intact.
+Extract `4PlayersCoop-v2.2.0-Corresponding-Source.zip` into a short directory (e.g. `C:\coop`), open x64 Developer PowerShell in its root, verify `SHA256SUMS.txt`, and restore the `cc` crate's `src/target` folder name (stored as `target-sources` in the ZIP to keep it distinct from build output):
 
 ~~~powershell
+$work = $PWD.Path
 Get-Content SHA256SUMS.txt | ForEach-Object {
     if ($_ -notmatch '^([0-9a-f]{64})  (.+)$') { throw 'Invalid manifest' }
-    if ((Get-FileHash -LiteralPath $Matches[2] -Algorithm SHA256).Hash -ne $Matches[1]) { throw $_ }
+    if ((Get-FileHash -LiteralPath $Matches[2] -Algorithm SHA256).Hash.ToLowerInvariant() -ne $Matches[1]) { throw $_ }
 }
-subst.exe Z: $PWD.Path
-if ($LASTEXITCODE) { throw 'Choose a free drive' }
-try {
-    python -B Z:/scripts/build.py
-    if ($LASTEXITCODE) { throw 'Build failed' }
-} finally { subst.exe Z: /d }
+if (Test-Path source/vendor/cc-1.11.3/src/target-sources) {
+    Rename-Item -LiteralPath source/vendor/cc-1.11.3/src/target-sources -NewName target -ErrorAction Stop
+}
+$hostSrc = "$work/source/vodka-continued"
+$env:LARP_FFX_DIR = "$work/source/fidelityfx"
+$lock = '--frozen'
+~~~
+
+Then follow [Compile host, core, and plugin](#compile-host-core-and-plugin).
+
+## Build from a checkout
+
+From a fresh short work directory containing this repository checkout:
+
+~~~powershell
 $work = $PWD.Path
+$rev = '53ed9997baef85e850350df3c2cb2074ce408785'
+New-Item -ItemType Directory -Path source -ErrorAction Stop
+git clone https://codefloe.com/ClemEsBot1/vodka-continued.git source/vodka-continued
+git -C source/vodka-continued checkout $rev
+git -C source/vodka-continued apply --check --whitespace=error-all "$work/patches/vodka-continued-coop.patch"
+git -C source/vodka-continued apply "$work/patches/vodka-continued-coop.patch"
+
+curl.exe -fL 'https://github.com/vyksav/4PlayersCoop/releases/download/v2.1.0/4PlayersCoop-v2.1.0-Corresponding-Source.zip' -o core.zip
+if ((Get-FileHash core.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '4bd66043054d1ea26b29b0b51188882f9733733757c92af1c1efeb05bbabcf31') { throw 'Core source mismatch' }
+tar.exe -xf core.zip source/scripthook-vi source/minhook source/imgui source/zycore source/zydis
+
+$hostSrc = "$work/source/vodka-continued"
+$env:LARP_FFX_DIR = "$work/source/fidelityfx"
+powershell -NoProfile -ExecutionPolicy Bypass -File "$hostSrc/scripts/fetch-ffx.ps1" -Dest $env:LARP_FFX_DIR
+$lock = '--locked'
 ~~~
 
-Outputs under the work directory are `rust/x86_64-pc-windows-msvc/release/vodka.exe` (packaged as `vodka-coop.exe`), `core/Release/shvi_core.dll`, and `plugin/Release/story_probe.asi`.
-
-## Re-run existing regressions
-
-From a completed build use the work path above. CTest runs the built C++ executables and Cargo runs the host unit tests (`gameinput::` and `first_person_fov::`):
+## Compile host, core, and plugin
 
 ~~~powershell
-$drive = (Select-String -Path "$work/core/CMakeCache.txt" -Pattern '^CMAKE_HOME_DIRECTORY:INTERNAL=([A-Za-z]:)/').Matches[0].Groups[1].Value
-subst.exe $drive $work
-if ($LASTEXITCODE) { throw 'Original drive unavailable' }
+$env:DXC = 'C:\dxc\bin\x64\dxc.exe'  # path to standalone DXC
+$env:CARGO_PROFILE_RELEASE_LTO = 'fat'
+$env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = '1'
+$env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=/build`x1f-C`x1ftarget-cpu=x86-64-v3`x1f-C`x1flink-arg=/PDBALTPATH:%_PDB%"
+$env:VODKA_BUILD_ID = '4playerscoop-v2.2.0'
+
+Push-Location $hostSrc
 try {
-    ctest --test-dir "$drive/plugin" -C Release -R '^coop_regression$' --no-tests=error --output-on-failure
-    if ($LASTEXITCODE) { throw 'Co-op or input bridge failed' }
-    ctest --test-dir "$drive/core" -C Release -R '^(shvi_tests|trainer_logic|overlay_warp_.*)$' --no-tests=error --output-on-failure
-    if ($LASTEXITCODE) { throw 'Core, trainer or WARP failed' }
-    cargo +1.98.1 test --frozen -p larp-hle --lib gameinput:: --manifest-path "$drive/source/vodka/Cargo.toml"
-    if ($LASTEXITCODE) { throw 'Host gameinput tests failed' }
-    cargo +1.98.1 test --frozen -p larp --bin vodka first_person_fov:: --manifest-path "$drive/source/vodka/Cargo.toml"
-    if ($LASTEXITCODE) { throw 'Host camera reservation tests failed' }
-} finally { subst.exe $drive /d }
+    cargo +1.98.1 test $lock -p larp-hle --lib gameinput::
+    if ($LASTEXITCODE) { throw 'GameInput tests failed' }
+    cargo +1.98.1 test $lock -p larp --bin vodka first_person_fov::
+    if ($LASTEXITCODE) { throw 'FOV tests failed' }
+    cargo +1.98.1 build $lock --release -p larp --bin vodka --target x86_64-pc-windows-msvc
+    if ($LASTEXITCODE) { throw 'Host build failed' }
+    Copy-Item target/x86_64-pc-windows-msvc/release/vodka.exe "$work/vodka-coop.exe"
+} finally { Pop-Location }
+
+$deps = foreach ($lib in 'minhook','imgui','zycore','zydis') {
+    "-DFETCHCONTENT_SOURCE_DIR_$($lib.ToUpperInvariant())=$work/source/$lib"
+}
+cmake -S probe -B plugin -G 'Visual Studio 17 2022' -A x64 -T v143 -DCMAKE_SYSTEM_VERSION=10.0.22621.0 `
+    "-DSHVI_SOURCE_DIR=$work/source/scripthook-vi" -DLARP_BUILD_SHVI_CAMERA_CORE=ON `
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON @deps
+if ($LASTEXITCODE) { throw 'CMake configure failed' }
+cmake --build plugin --config Release --target larp_camera_core story_probe coop_regression
+if ($LASTEXITCODE) { throw 'Plugin build failed' }
+ctest --test-dir plugin -C Release -R '^coop_regression$' --no-tests=error --output-on-failure
 ~~~
 
-The co-op executable includes `bridge_regression.cpp`. Each build checks all 14 CTest cases (including eleven WARP cases) plus the host Rust unit suites.
-
-## Generate the release pair
-
-For maintainers only, after review and integration. In a clean checkout, compare the full `HEAD` SHA with the approved revision before running the final command. Use a new work directory.
-
-~~~powershell
-$commit = git rev-parse HEAD
-python -B scripts/package-release.py --work probe/build/final --final-commit $commit
-if ($LASTEXITCODE) { throw 'Packaging failed' }
-~~~
-
-Final mode requires a clean `HEAD` strictly descended from `BASE` and reads files from Git objects. Inspect both `*.inventory.txt` files in `probe/build/final/dist/`.
-
-| Archive | Additional contents |
-| --- | --- |
-| `4PlayersCoop-v2.1.0-Windows-x64.zip` | The freshly built `vodka-coop.exe`, `shvi_core.dll`, and `story_probe.asi` |
-| `4PlayersCoop-v2.1.0-Corresponding-Source.zip` | Prepared source trees, patches, SDK, vendored Cargo dependencies, build and packaging scripts, tests, and input hashes |
+Outputs are `vodka-coop.exe`, `plugin/shvi/Release/shvi_core.dll`, and `plugin/Release/story_probe.asi`. Copy the C++ outputs into `runtime/shvi/` and `runtime/shvi/plugins/` and regenerate `SHA256SUMS.txt` and `PROVENANCE.json` for local builds.
 
 ## Verify correspondence and distribute
 
-Each ZIP contains `SHA256SUMS.txt` for all other entries and the same `PROVENANCE.json`. The source ZIP's `BUILD-INPUTS.sha256` lists staged sources checked before and after compilation. For network distribution under GPLv3 section 6(d), provide the exact Corresponding-Source ZIP at the same location and at no extra charge for as long as the binaries are offered. Keep [license and attribution notices](THIRD_PARTY_NOTICES.md) intact. Packaging performs no publication.
+Each release ZIP contains `SHA256SUMS.txt` for its shipped files and the matching `PROVENANCE.json`. For network distribution under GPLv3 section 6(d), provide `4PlayersCoop-v2.2.0-Corresponding-Source.zip` alongside `4PlayersCoop-v2.2.0-Windows-x64.zip` at no extra charge for as long as the binaries are offered, preserving [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and `LICENSE`.

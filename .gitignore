@@ -6,6 +6,7 @@ probe_status.txt
 overlay.off
 
 # Upstream dependencies (fetch/build separately)
+.vodka-continued-build/
 external/
 larp/
 
