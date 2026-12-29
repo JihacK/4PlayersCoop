@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 
 namespace coop_input {
@@ -16,10 +17,13 @@ struct Page {
         std::atomic<std::uint32_t> look;
     } pads[4];
     std::atomic<std::uint32_t> cameraRoute, passengerCombat;
+    std::atomic<std::uint32_t> p2Sequence, p2Active, p2Fov, p2Padding;
+    std::atomic<std::uint32_t> p2Pose[16];
 };
 
-static_assert(sizeof(Page) == 96 && offsetof(Page, pads) == 24 && offsetof(Page, cameraRoute) == 88);
+static_assert(sizeof(Page) == 176 && offsetof(Page, pads) == 24 && offsetof(Page, cameraRoute) == 88);
 static_assert(offsetof(Page, passengerCombat) == 92);
+static_assert(offsetof(Page, p2Sequence) == 96 && offsetof(Page, p2Pose) == 112);
 static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
 static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
 
@@ -67,6 +71,23 @@ void Bridge::SetCameraRoute(Route route) const {
 
 void Bridge::SetPassengerCombat(bool active) const {
     if (page_) static_cast<Page*>(page_)->passengerCombat.store(active ? 1u : 0u, std::memory_order_release);
+}
+
+void Bridge::SetP2Camera(const P2Camera& camera) const {
+    auto* page = static_cast<Page*>(page_);
+    if (!page) return;
+    const std::uint32_t seq = page->p2Sequence.load(std::memory_order_relaxed);
+    page->p2Sequence.store(seq + 1, std::memory_order_release);
+    page->p2Active.store(camera.active ? 1u : 0u, std::memory_order_relaxed);
+    std::uint32_t fovBits = 0;
+    std::memcpy(&fovBits, &camera.fovDegrees, sizeof(fovBits));
+    page->p2Fov.store(fovBits, std::memory_order_relaxed);
+    for (int i = 0; i < 16; ++i) {
+        std::uint32_t bits = 0;
+        std::memcpy(&bits, &camera.pose[i / 4][i % 4], sizeof(bits));
+        page->p2Pose[i].store(bits, std::memory_order_relaxed);
+    }
+    page->p2Sequence.store(seq + 2, std::memory_order_release);
 }
 
 std::filesystem::path PreferencesPath() {

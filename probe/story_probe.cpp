@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -1082,6 +1083,67 @@ bool build_cam_basis_3d(Vec3 camPos, Vec3 lookTarget, Vec3& outFwd, Vec3& outRig
     };
     return true;
 }
+
+// Third-person camera rig synthesized for the local co-op clone (slot 0, P2)
+// and published to the host through the shared page for split-screen replay.
+struct SplitP2Camera {
+    float orbitYaw = 0.0f;
+    float orbitPitch = 0.0f;
+
+    void reset() {
+        orbitYaw = 0.0f;
+        orbitPitch = 0.0f;
+    }
+
+    void update(float lookX, float lookY, float dt, bool moving, bool aiming) {
+        dt = clampf(dt, 0.0f, 0.1f);
+        if (aiming) lookX = lookY = 0.0f;
+        if (std::isfinite(lookX) && std::isfinite(lookY) && std::hypot(lookX, lookY) > 0.01f) {
+            orbitYaw = std::remainder(orbitYaw - lookX * 2.4f * dt, kTwoPi);
+            orbitPitch = clampf(orbitPitch - lookY * 1.55f * dt, -0.28f, 0.60f);
+        } else if (moving || aiming) {
+            const float decay = std::exp(-0.85f * dt);
+            orbitYaw *= decay;
+            orbitPitch *= decay;
+        }
+    }
+
+    bool build(Vec3 anchor, Vec3 forward, bool inVehicle, CoopCameraView& out) const {
+        const float len = std::hypot(forward.x, forward.y);
+        if (!(len > 0.001f) || !finite(anchor) || !finite(forward)) return false;
+        const float fx = forward.x / len;
+        const float fy = forward.y / len;
+        const float heading = std::atan2(-fx, fy);
+        const float yaw = wrap_rad(heading + orbitYaw);
+        const float vx = -std::sin(yaw);
+        const float vy = std::cos(yaw);
+        const float back = inVehicle ? 6.4f : 4.3f;
+        const float height = inVehicle ? 2.7f : 1.85f;
+        const float lookAhead = inVehicle ? 3.8f : 2.2f;
+        const float lookHeight = inVehicle ? 1.1f : 0.95f;
+        const float radius = std::hypot(back, height);
+        const float elev = clampf(std::atan2(height, back) + orbitPitch, 0.08f, 1.15f);
+        const float horiz = radius * std::cos(elev);
+        const float vert = radius * std::sin(elev);
+        const Vec3 camPos{anchor.x - vx * horiz, anchor.y - vy * horiz, anchor.z + vert};
+        const Vec3 lookAt{anchor.x + vx * lookAhead, anchor.y + vy * lookAhead, anchor.z + lookHeight};
+        Vec3 fwd, right, up;
+        if (!build_cam_basis_3d(camPos, lookAt, fwd, right, up)) return false;
+        out = CoopCameraView{{{right.x, right.y, right.z, 0.0f},
+                              {fwd.x, fwd.y, fwd.z, 0.0f},
+                              {up.x, up.y, up.z, 0.0f},
+                              {camPos.x, camPos.y, camPos.z, 1.0f}}, inVehicle ? 60.0f : 58.0f};
+        return true;
+    }
+};
+
+struct P2CameraWriter {
+    const coop_input::Bridge& bridge;
+    coop_input::P2Camera camera;
+
+    explicit P2CameraWriter(const coop_input::Bridge& b) : bridge(b) {}
+    ~P2CameraWriter() { bridge.SetP2Camera(camera); }
+};
 
 bool get_cam_rot_basis_2d(Vec3 rotRad, float& fx, float& fy, float& rx, float& ry) {
     if (!finite(rotRad)) return false;
@@ -4301,6 +4363,7 @@ void run(void*) {
 
     CoopCamera coopCam;
     coopCam.supported = hasCamCoord && hasGameplayView && api->native_exists(kPublishCoopView);
+    SplitP2Camera splitP2Camera;
 
     const auto apply_clone_relationship = [&](Ref ped, std::uint32_t playerRel) {
         if (playerRel != 0) {
@@ -4504,6 +4567,9 @@ void run(void*) {
         api->script_wait((!removals.empty() || !pendingSpawns.empty() || !pendingSwaps.empty() || !clones.empty() ||
                           (autoReviveClones && !corpses.empty()) || coopCam.active || menu.IsOpen()) ? 0 : 30);
 
+        P2CameraWriter p2Writer{inputBridge};
+        float p2LookX = 0.0f, p2LookY = 0.0f;
+        bool p2Aiming = false;
         const auto tickClock = std::chrono::steady_clock::now();
         std::uint64_t tNow = static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::milliseconds>(tickClock.time_since_epoch()).count());
@@ -6803,6 +6869,11 @@ void run(void*) {
             CloneInput in = device == InputDevice::None ? CloneInput{} :
                 read_device_input(device, padStates, padConnected, winmmPads, prevJump, prevVehToggle,
                                   prevWeaponCycle, prevInteract, keyboardInput);
+            if (c.slotId == 0) {
+                p2LookX = in.aimRight;
+                p2LookY = in.aimUp;
+                p2Aiming = in.aim;
+            }
             if (navigating && device != InputDevice::Keyboard) reserve_menu_buttons(in);
             if (appearanceRequest && device == InputDevice::Keyboard) {
                 in.aim = false;
@@ -7444,6 +7515,63 @@ void run(void*) {
                     if (hasDesBlend) A::SET_PED_DESIRED_MOVE_BLEND_RATIO(c.actor, 0.0f);
                     if (hasStand) A::TASK_STAND_STILL(c.actor, -1);
                     else if (hasClearTask) A::CLEAR_PED_TASKS(c.actor, false, false);
+                }
+            }
+        }
+
+        // Synthesize P2's third-person camera for split-screen replay.
+        {
+            const auto p2 = find_active_clone(clones, 0);
+            if (p2 != clones.end() && valid(p2->actor) && A::DOES_ENTITY_EXIST(p2->actor)) {
+                Vec3 anchor = A::GET_ENTITY_COORDS(p2->actor, true);
+                const bool p2InVeh = hasInVeh && A::IS_PED_IN_ANY_VEHICLE(p2->actor, false, false, false);
+                Vec3 forward{};
+                bool haveForward = false;
+                if (p2InVeh && hasGetVehUsing) {
+                    const Ref veh = A::GET_VEHICLE_PED_IS_USING(p2->actor, false);
+                    if (valid(veh) && A::DOES_ENTITY_EXIST(veh)) {
+                        const Vec3 vp = A::GET_ENTITY_COORDS(veh, true);
+                        if (dispatched() && finite(vp)) anchor = vp;
+                        if (hasForward) {
+                            const Vec3 vf = A::GET_ENTITY_FORWARD_VECTOR(veh);
+                            if (dispatched() && finite(vf) && std::hypot(vf.x, vf.y) > 0.001f) {
+                                forward = vf;
+                                haveForward = true;
+                            }
+                        }
+                    }
+                }
+                if (!haveForward && hasForward) {
+                    const Vec3 pf = A::GET_ENTITY_FORWARD_VECTOR(p2->actor);
+                    if (dispatched() && finite(pf) && std::hypot(pf.x, pf.y) > 0.001f) {
+                        forward = pf;
+                        haveForward = true;
+                    }
+                }
+                if (!haveForward && hasGetHeading) {
+                    const float heading = A::GET_ENTITY_HEADING(p2->actor);
+                    if (dispatched() && std::isfinite(heading)) {
+                        forward = Vec3{-std::sin(heading), std::cos(heading), 0.0f};
+                        haveForward = true;
+                    }
+                }
+                if (!haveForward && finite(ppos)) {
+                    forward = Vec3{anchor.x - ppos.x, anchor.y - ppos.y, 0.0f};
+                    haveForward = std::hypot(forward.x, forward.y) > 0.001f;
+                }
+                bool moving = p2InVeh;
+                if (!moving && hasEntitySpeed) {
+                    const float speed = A::GET_ENTITY_SPEED(p2->actor);
+                    if (dispatched() && std::isfinite(speed)) moving = speed > 1.0f;
+                }
+                if (finite(anchor) && haveForward) {
+                    splitP2Camera.update(p2LookX, p2LookY, dt, moving, p2Aiming);
+                    CoopCameraView view{};
+                    if (splitP2Camera.build(anchor, forward, p2InVeh, view)) {
+                        p2Writer.camera.active = true;
+                        p2Writer.camera.fovDegrees = view.fovDegrees;
+                        std::memcpy(p2Writer.camera.pose, view.pose, sizeof(view.pose));
+                    }
                 }
             }
         }
