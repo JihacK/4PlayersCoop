@@ -7,7 +7,8 @@ All notable changes to 4PlayersCoop are documented here, following [Keep a Chang
 ### Added
 
 - **Shared Wanted Level** (`wanted_sharing = on|off` in `coop.ini`, default `on`; **Shared Wanted Level** toggle in the F8 menu). P1's engine wanted state is the authoritative crew state; clone firearm attacks and unarmed melee/combat task issues against valid non-crew targets request a one-shot shared wanted raise, while friendly-fire/scuffle suppression rolls back unwanted stars and scripted wanted changes remain authoritative. State resets on gameplay loss, loading/save reload, arrest, crew loss, and resyncs when crew gameplay resumes. See `WANTED-LEVEL-SHARING-NOTES.md` for binary evidence and unverified in-game caveats.
-- Regression coverage for the pure wanted reconciler, wanted native availability/mocks, menu row/toggle/persistence, and updated 17-row F8 root layout/navigation checks.
+- Regression coverage for the pure wanted reconciler, wanted native availability/mocks, menu row/toggle/persistence, and updated 18-row F8 root layout/navigation checks.
+- **P2-P4 Classic Walk** (`classic_walk = off` in `coop.ini`, default `off`; **P2-P4 Classic Walk** toggle in the F8 menu). P2–P4 walk at a fixed pace at full stick deflection while holding L3, A/Cross or Shift sprints; Classic Walk sprints use a longer 9 m movement target so characters keep running between task refreshes. P1 and driving controls are unchanged.
 
 ### Notes
 

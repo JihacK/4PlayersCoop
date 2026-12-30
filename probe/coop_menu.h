@@ -25,7 +25,7 @@ enum class Operation {
     ToggleAppearance, BorrowNearby, BorrowAimed, BorrowQuickNearest, SetCloneCharacter,
     CopyWeaponsToClone, CopyWeaponsToAll, CycleCloneWeapon, SetCloneWeapon,
     ToggleClonePickups, ToggleSharePickups, ToggleFriendlyFire, ToggleWantedSharing, ToggleCloneRevive,
-    CycleHealthBars, ToggleAmmoDisplay, ToggleInfiniteAmmo, CyclePhoneCamera, CycleMenuShortcut
+    CycleHealthBars, ToggleAmmoDisplay, ToggleInfiniteAmmo, CyclePhoneCamera, CycleMenuShortcut, ToggleClassicWalk
 };
 enum class SlotState { Empty, Creating, Waiting, Untracked, Active, Dead, Removing, Failed };
 
@@ -95,6 +95,7 @@ struct View {
     coop_health::Mode healthBars = coop_health::kDefaultMode;
     bool ammoDisplay = true;
     bool infiniteAmmo = false;
+    bool classicWalk = false;
     bool friendlyFireEnabled = false;
     bool wantedSharingEnabled = true;
     bool autoReviveClones = false;
@@ -111,7 +112,7 @@ struct View {
             clonePickupsEnabled == other.clonePickupsEnabled &&
             sharePickupsEnabled == other.sharePickupsEnabled &&
             healthBars == other.healthBars && ammoDisplay == other.ammoDisplay &&
-            infiniteAmmo == other.infiniteAmmo &&
+            infiniteAmmo == other.infiniteAmmo && classicWalk == other.classicWalk &&
             friendlyFireEnabled == other.friendlyFireEnabled &&
             wantedSharingEnabled == other.wantedSharingEnabled &&
             autoReviveClones == other.autoReviveClones &&
@@ -310,6 +311,10 @@ public:
             .Tag(view.autoReviveClones ? "Auto" : "Manual", view.autoReviveClones ? kTagOn : kTagMuted)
             .Hint("Auto revives fallen players after 5 seconds");
 
+        Button(root, "P2-P4 Classic Walk", {Operation::ToggleClassicWalk})
+            .Tag(view.classicWalk ? "ON" : "OFF", view.classicWalk ? kTagOn : kTagMuted)
+            .Hint("Walk instead of jogging. Hold L3, A/Cross or Shift to sprint.");
+
         auto& appearance = menu_->AddPage("Appearance borrowing [Beta]");
         root.Submenu("Appearance borrowing", appearance)
             .Tag(view.borrowingEnabled ? "Beta" : "Off", view.borrowingEnabled ? kTagDowned : kTagMuted)
@@ -388,7 +393,7 @@ public:
 
         const auto& page = menu_->Current();
         const bool isRoot = &page == &menu_->Root();
-        if (isRoot) { style.maxVisible = 17; style.itemHeight *= 12.f / 17.f; }
+        if (isRoot) { style.maxVisible = 18; style.itemHeight *= 12.f / style.maxVisible; }
         const auto& items = page.Items();
         const int top = menu_->ScrollTop(style);
         const int shown = std::min(style.maxVisible, static_cast<int>(items.size()) - top);
@@ -399,7 +404,7 @@ public:
         // Share the original root list height between rows and decorative captions.
         struct Group { int first; const char* caption; };
         constexpr Group groups[] = {
-            {0, "P L A Y E R S"}, {5, "D I S P L A Y"}, {9, "G A M E P L A Y"}, {14, "A D V A N C E D"}
+            {0, "P L A Y E R S"}, {5, "D I S P L A Y"}, {9, "G A M E P L A Y"}, {15, "A D V A N C E D"}
         };
         constexpr float groupHeight = 0.018f;
         constexpr float groupScale = 0.22f;
@@ -656,7 +661,7 @@ private:
             { "..#...#...", ".###.###..", ".###.###..", ".###.###..", ".###.###..", ".###.###..", ".###.###..", "..........", ".###.###..", ".........." }, // Ammo
             { "....##....", "....##....", "...####...", "##########", ".########.", "..######..", "...####...", "..##..##..", ".##....##.", ".........." }, // Wanted stars
         };
-        constexpr std::array iconForRow{0, 1, 1, 1, 2, 5, 8, 9, 3, 7, 9, 10, 1, 4, 6, 0, 4};
+        constexpr std::array iconForRow{0, 1, 1, 1, 2, 5, 8, 9, 3, 7, 9, 10, 1, 4, 0, 6, 0, 4};
         if (static_cast<std::size_t>(index) >= iconForRow.size()) return;
         constexpr float pixelY = 0.0022f;
         const float pixelX = pixelY / aspect;

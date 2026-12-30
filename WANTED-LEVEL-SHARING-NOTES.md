@@ -50,7 +50,7 @@ Because the three wanted-level natives target the local protagonist regardless o
 
 ### Menu (`probe/coop_menu.h`)
 
-- Added `Operation::ToggleWantedSharing`, `View::wantedSharingEnabled` (default `true`), the root-level **Shared Wanted Level** row with ON/OFF tag, an eleventh wanted-star icon, updated row icon mapping, and root layout scaling for 17 selectable rows. Groups are `P L A Y E R S`, `D I S P L A Y`, `G A M E P L A Y` (starting at row 9), and `A D V A N C E D` (starting at row 14).
+- Added `Operation::ToggleWantedSharing`, `View::wantedSharingEnabled` (default `true`), the root-level **Shared Wanted Level** row with ON/OFF tag, an eleventh wanted-star icon, updated row icon mapping, and root layout scaling for 17 selectable rows when first added. The layout now scales for 18 selectable rows after the P2-P4 Classic Walk row was added; groups are `P L A Y E R S`, `D I S P L A Y`, `G A M E P L A Y` (starting at row 9), and `A D V A N C E D` (starting at row 15).
 
 ## Verification
 
