@@ -2,6 +2,18 @@
 
 All notable changes to 4PlayersCoop are documented here, following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- **Shared Wanted Level** (`wanted_sharing = on|off` in `coop.ini`, default `on`; **Shared Wanted Level** toggle in the F8 menu). P1's engine wanted state is the authoritative crew state; clone firearm attacks and unarmed melee/combat task issues against valid non-crew targets request a one-shot shared wanted raise, while friendly-fire/scuffle suppression rolls back unwanted stars and scripted wanted changes remain authoritative. State resets on gameplay loss, loading/save reload, arrest, crew loss, and resyncs when crew gameplay resumes. See `WANTED-LEVEL-SHARING-NOTES.md` for binary evidence and unverified in-game caveats.
+- Regression coverage for the pure wanted reconciler, wanted native availability/mocks, menu row/toggle/persistence, and updated 17-row F8 root layout/navigation checks.
+
+### Notes
+
+- In-game clone-crime/police behavior and exact `VI_RAISE_PLAYER_WANTED_LEVEL` semantics remain unverified; police dispatch/targeting is not separately coordinated.
+- Windows builds remain **not tested on windows**.
+
 ## [2.2.0]
 
 Stable release for **Vodka-Continued 1.1.3** (`53ed9997` / `vodka-continued-1.1.3`).

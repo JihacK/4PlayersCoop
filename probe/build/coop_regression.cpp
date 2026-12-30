@@ -33,6 +33,9 @@ std::uint32_t equipped = 0, vehicleWeapon = 0, bestWeapon = 0, activeMockCollect
 std::vector<std::pair<Ref, Ref>> pedVehicles;
 Ref ammoOwner{};
 int healthReads = 0, maxReads = 0;
+int wantedLevel = 0, maxWantedLevel = 5, wantedClears = 0, wantedRaises = 0, lastRaisedWanted = 0;
+int wantedLevelReads = 0, suppressCrimeCalls = 0;
+bool wantedNativesAvailable = false;
 struct TaskCall {
     std::uint64_t native;
     Ref actor;
@@ -77,8 +80,12 @@ struct RemovalMock {
 RemovalMock* removalMock = nullptr;
 
 int native_exists(std::uint64_t name) {
-    return removalMock && removalMock->hasContextNative &&
-        name == shvi_engine_hash("VI_COOP_REQUEST_PED_REMOVAL_CONTEXT");
+    if (removalMock && removalMock->hasContextNative &&
+        name == shvi_engine_hash("VI_COOP_REQUEST_PED_REMOVAL_CONTEXT")) return 1;
+    return wantedNativesAvailable && (name == shvi_engine_hash("GET_PLAYER_WANTED_LEVEL") ||
+        name == shvi_engine_hash("GET_MAX_WANTED_LEVEL") ||
+        name == shvi_engine_hash("VI_RAISE_PLAYER_WANTED_LEVEL") ||
+        name == shvi_engine_hash("CLEAR_PLAYER_WANTED_LEVEL"));
 }
 
 std::vector<Ref> skinCandidates;
@@ -137,6 +144,20 @@ std::uint64_t* native_call() {
         result[0] = 1;
     } else if (hash == shvi_engine_hash("GET_MAX_AMMO_IN_CLIP")) {
         result[0] = 2;
+    } else if (hash == shvi_engine_hash("GET_PLAYER_WANTED_LEVEL")) {
+        ++wantedLevelReads;
+        result[0] = static_cast<std::uint64_t>(static_cast<std::int64_t>(wantedLevel));
+    } else if (hash == shvi_engine_hash("GET_MAX_WANTED_LEVEL")) {
+        result[0] = static_cast<std::uint64_t>(static_cast<std::int64_t>(maxWantedLevel));
+    } else if (hash == shvi_engine_hash("CLEAR_PLAYER_WANTED_LEVEL")) {
+        ++wantedClears;
+        wantedLevel = 0;
+    } else if (hash == shvi_engine_hash("VI_RAISE_PLAYER_WANTED_LEVEL")) {
+        ++wantedRaises;
+        lastRaisedWanted = static_cast<int>(args.at(2));
+        wantedLevel = std::max(wantedLevel, lastRaisedWanted);
+    } else if (hash == shvi_engine_hash("SUPPRESS_CRIME_THIS_FRAME")) {
+        ++suppressCrimeCalls;
     } else if (hash == shvi_engine_hash("GET_ENTITY_HEALTH")) {
         ++healthReads;
         result[0] = targetHealth;
@@ -725,7 +746,7 @@ void test_dead_clone() {
     view.hasClones = true;
     view.cameraAvailable = true;
     menu.Update(view);
-    for (int i = 0; i < 11; ++i) menu.Handle(Action::Down); // P2 -> Revive
+    for (int i = 0; i < 12; ++i) menu.Handle(Action::Down); // P2 -> Revive
     const auto mode = menu.Handle(Action::Select);
     expect(mode && mode->operation == coop_menu::Operation::ToggleCloneRevive,
            "The main menu must expose the Manual/Auto revive option.");
@@ -1398,10 +1419,10 @@ void test_parked_car_locks() {
 void test_main_menu_layout() {
     using namespace shvi::ui;
     using coop_menu::Operation;
-    const std::array<const char*, 16> labels{
+    const std::array<const char*, 17> labels{
         "P1", "P2", "P3", "P4", "Reunite team", "Dynamic camera", "Health Bars", "Ammo Display",
-        "Phone (Dynamic Cam)", "Weapons & pickups", "Friendly Fire", "Infinite Ammo", "P2-P4 Revive",
-        "Appearance borrowing", "Testing", "Menu shortcut"};
+        "Phone (Dynamic Cam)", "Weapons & pickups", "Friendly Fire", "Shared Wanted Level", "Infinite Ammo",
+        "P2-P4 Revive", "Appearance borrowing", "Testing", "Menu shortcut"};
     for (int clones = 0; clones <= 3; ++clones) {
         coop_menu::View view{};
         view.hasClones = clones != 0;
@@ -1410,14 +1431,14 @@ void test_main_menu_layout() {
         coop_menu::Menu menu;
         menu.Update(view);
         menu.Handle(Action::Open);
-        const int total = clones ? 16 : 14;
+        const int total = clones ? 17 : 15;
         auto checkPosition = [&](int n) {
             const auto layout = menu.Layout();
             const auto count = std::to_string(n) + " / " + std::to_string(total);
             expect(std::any_of(layout.begin(), layout.end(), [&](const auto& cmd) { return cmd.text == count; }),
                    "Root counter must track selectable rows only.");
             constexpr const char* headings[]{"P L A Y E R S", "D I S P L A Y", "G A M E P L A Y", "A D V A N C E D"};
-            constexpr int starts[]{0, 5, 9, 13};
+            constexpr int starts[]{0, 5, 9, 14};
             int captions = 0, segments = 0, individual = 0;
             bool footer = false;
             for (const auto& cmd : layout) {
@@ -1435,11 +1456,11 @@ void test_main_menu_layout() {
                 if (cmd.color != Color{255, 255, 255, 76}) continue;
                 const int group = segments / 2;
                 expect(group < 4 && cmd.w > 0 && std::abs(cmd.h - 0.0018f) < 0.000001f &&
-                       std::abs(cmd.y + cmd.h / 2 - (0.180f + starts[group] * (.444f / 16) + group * 0.018f)) < 0.00001f,
+                       std::abs(cmd.y + cmd.h / 2 - (0.180f + starts[group] * (.444f / 17) + group * 0.018f)) < 0.00001f,
                        "Split dividers must precede the correct rows.");
                 ++segments;
             }
-            expect(individual >= 10 && individual <= 12, "Only selection may hide individual dividers.");
+            expect(individual >= 11 && individual <= 13, "Only selection may hide individual dividers.");
             expect(captions == 4 && segments == 8 && footer, "Headings must fit inside the original list height.");
         };
         if (clones) {
@@ -1461,15 +1482,16 @@ void test_main_menu_layout() {
             if (!clones && (i == 4 || i == 5)) continue;
             checkPosition(++position);
             const auto command = menu.Handle(keys.Map(vk::Return));
-            if (i == 4 || i == 5 || i == 6 || i == 7 || i == 8 || i == 10 || i == 11 || i == 12 || i == 15) {
+            if (i == 4 || i == 5 || i == 6 || i == 7 || i == 8 || i == 10 || i == 11 || i == 12 || i == 13 || i == 16) {
                 const auto expected = i == 4 ? Operation::Reunite : i == 5 ? Operation::Camera :
                     i == 6 ? Operation::CycleHealthBars : i == 7 ? Operation::ToggleAmmoDisplay :
                     i == 8 ? Operation::CyclePhoneCamera : i == 10 ? Operation::ToggleFriendlyFire :
-                    i == 11 ? Operation::ToggleInfiniteAmmo :
-                    i == 12 ? Operation::ToggleCloneRevive : Operation::CycleMenuShortcut;
+                    i == 11 ? Operation::ToggleWantedSharing :
+                    i == 12 ? Operation::ToggleInfiniteAmmo :
+                    i == 13 ? Operation::ToggleCloneRevive : Operation::CycleMenuShortcut;
                 expect(command && command->operation == expected, "Root action must match the selected label.");
             } else {
-                expect(!command && menu.IsOnTestingPage() == (i == 14), "Only Testing enables live control.");
+                expect(!command && menu.IsOnTestingPage() == (i == 15), "Only Testing enables live control.");
                 view.cameraSelected = !view.cameraSelected;
                 menu.Update(view);
                 const auto page = menu.Layout();
@@ -1509,7 +1531,7 @@ void test_solo_camera_and_testing() {
     view.clones[1].state = coop_menu::SlotState::Active;
     menu.Update(view);
     menu.Handle(Action::Open);
-    for (int i = 0; i < 14; ++i) menu.Handle(Action::Down);
+    for (int i = 0; i < 15; ++i) menu.Handle(Action::Down);
     menu.Handle(Action::Select);
     menu.Handle(Action::Down);
     const auto control = menu.Handle(Action::Select);
@@ -1564,6 +1586,221 @@ void test_friendly_fire_menu() {
     const auto padCommand = menu.Handle(event.select ? Action::Select : Action::None);
     expect(padCommand && padCommand->operation == coop_menu::Operation::ToggleFriendlyFire,
            "Controller A must select the same Friendly Fire toggle after refreshing the menu.");
+}
+
+void test_wanted_sharing() {
+    using namespace coop_wanted;
+    using shvi::ui::Action;
+    expect(parse("on") && parse("") && parse("invalid") && !parse("off"),
+           "Shared wanted defaults ON; only explicit off disables it.");
+    expect(attack_crime_level(true, true, false) == 1 && attack_crime_level(true, true, true) == 0 &&
+           attack_crime_level(false, true, false) == 0 && attack_crime_level(true, false, false) == 0,
+           "Only attacks on valid non-crew targets count as clone crimes.");
+
+    const auto obs = [](int engine, int max, bool suppressing, int crime, std::uint64_t now,
+                        bool gameplay = true, bool crew = true) {
+        Observation o;
+        o.gameplay = gameplay;
+        o.crewActive = crew;
+        o.engineLevel = engine;
+        o.maxLevel = max;
+        o.suppressing = suppressing;
+        o.crimeLevel = crime;
+        o.now = now;
+        return o;
+    };
+    Reconciler r;
+    expect(r.enabled() && !r.synced(), "Reconciler starts enabled and unsynced.");
+    auto c = r.update(obs(2, 5, false, 0, 100, false));
+    expect(!r.synced() && !c.changed && c.raiseTo == 0, "No sync before gameplay/crew is active.");
+    c = r.update(obs(2, 5, false, 0, 200));
+    expect(r.synced() && r.level() == 2 && c.raiseTo == 0 && !c.clear, "First active tick syncs engine level.");
+    c = r.update(obs(3, 5, false, 0, 300));
+    expect(c.scripted && c.changed && r.level() == 3, "External/scripted rise is accepted authoritatively.");
+    c = r.update(obs(0, 5, false, 0, 400));
+    expect(c.scripted && c.changed && r.level() == 0 && !r.pending_raise(),
+           "External drop is accepted and clears pending crime.");
+    c = r.update(obs(0, 5, false, 1, 500));
+    expect(c.raiseTo == 0 && r.pending_raise() == 0, "Crime during post-drop grace does not re-raise stars.");
+    c = r.update(obs(0, 5, false, 1, 1000));
+    expect(c.raiseTo == 1 && r.pending_raise() == 1 && c.changed, "Crime after grace requests one raise.");
+    c = r.update(obs(0, 5, false, 1, 1100));
+    expect(c.raiseTo == 0 && r.pending_raise() == 1, "Pending raise is one-shot and does not spam the engine.");
+    c = r.update(obs(1, 5, false, 0, 1200));
+    expect(c.appliedRaise && !c.scripted && r.level() == 1 && r.pending_raise() == 0,
+           "Engine mirror confirms the raise.");
+    c = r.update(obs(1, 5, false, 1, 1300));
+    expect(c.raiseTo == 0 && r.level() == 1, "Already-wanted crew does not re-raise for the same crime level.");
+
+    Reconciler t;
+    t.update(obs(0, 5, false, 0, 100));
+    c = t.update(obs(0, 5, false, 1, 100));
+    expect(c.raiseTo == 1 && t.pending_raise() == 1, "Fresh reconciler requests first crime raise.");
+    c = t.update(obs(0, 5, false, 0, 1299));
+    expect(!c.timedOut && t.pending_raise() == 1, "Pending raise waits for timeout.");
+    c = t.update(obs(0, 5, false, 0, 1300));
+    expect(c.timedOut && t.pending_raise() == 0 && c.raiseTo == 0, "Unmirrored one-shot raise expires.");
+    c = t.update(obs(0, 5, false, 1, 1400));
+    expect(c.raiseTo == 0, "Timed-out raise enters grace before retrying.");
+    c = t.update(obs(0, 5, false, 1, 1900));
+    expect(c.raiseTo == 1 && t.pending_raise() == 1, "New crime after timeout grace can retry.");
+
+    Reconciler d;
+    d.update(obs(2, 5, false, 0, 0));
+    c = d.update(obs(2, 5, false, 3, 10));
+    expect(c.raiseTo == 3 && d.pending_raise() == 3, "Higher crime level can request a raise above current stars.");
+    c = d.update(obs(0, 5, false, 0, 20));
+    expect(c.scripted && c.changed && d.level() == 0 && d.pending_raise() == 0 && !c.appliedRaise,
+           "Scripted clear cancels a pending raise and enters grace.");
+
+    Reconciler s;
+    s.update(obs(2, 5, false, 0, 1000));
+    c = s.update(obs(3, 5, true, 0, 1000));
+    expect(c.rollback && c.clear && c.raiseTo == 2 && s.level() == 2 && s.rollback_pending(),
+           "Friendly-fire scuffle rolls engine back to pre-scuffle stars.");
+    c = s.update(obs(3, 5, true, 0, 1400));
+    expect(!c.clear && s.rollback_pending(), "Rollback retry waits for its interval.");
+    c = s.update(obs(3, 5, true, 0, 1500));
+    expect(c.rollback && c.clear && c.raiseTo == 2, "Persistent engine stars are rolled back again.");
+    c = s.update(obs(2, 5, true, 0, 1600));
+    expect(!c.rollback && !s.rollback_pending() && s.level() == 2, "Settled rollback clears retry state.");
+    c = s.update(obs(2, 5, false, 0, 1700));
+    expect(!c.clear && s.level() == 2, "Ending suppression at baseline leaves normal state.");
+
+    Reconciler e;
+    e.update(obs(2, 5, false, 0, 100));
+    c = e.update(obs(3, 5, true, 0, 100));
+    expect(c.rollback && c.clear && c.raiseTo == 2, "Suppression rollback begins.");
+    c = e.update(obs(3, 5, false, 0, 150));
+    expect(!c.scripted && e.level() == 2 && e.rollback_pending(),
+           "Stale elevated engine after suppression is not accepted as external rise.");
+    c = e.update(obs(3, 5, false, 0, 700));
+    expect(c.rollback && c.clear && c.raiseTo == 2 && e.level() == 2 && !c.scripted,
+           "Rollback retries after suppression ended.");
+    c = e.update(obs(2, 5, false, 0, 800));
+    expect(!c.scripted && !c.rollback && !e.rollback_pending() && e.level() == 2,
+           "Rollback settles once engine mirrors baseline.");
+    c = e.update(obs(3, 5, false, 0, 900));
+    expect(c.scripted && c.changed && e.level() == 3, "A later genuine external rise is accepted.");
+
+    Reconciler sd;
+    sd.update(obs(2, 5, false, 0, 100));
+    c = sd.update(obs(3, 5, true, 0, 100));
+    expect(c.rollback, "Suppression rollback starts.");
+    c = sd.update(obs(1, 5, true, 0, 200));
+    expect(c.scripted && c.changed && sd.level() == 1 && !sd.rollback_pending(),
+           "Scripted drop wins during scuffle.");
+    c = sd.update(obs(1, 5, true, 0, 300));
+    expect(!c.clear && !c.rollback && sd.level() == 1, "New lower baseline is retained.");
+    c = sd.update(obs(2, 5, true, 0, 800));
+    expect(c.rollback && c.clear && c.raiseTo == 1, "Rollback after scripted drop targets the new baseline.");
+
+    Reconciler ed;
+    ed.update(obs(3, 5, false, 0, 100));
+    c = ed.update(obs(4, 5, true, 0, 100));
+    expect(c.rollback && c.raiseTo == 3, "Rollback to baseline 3.");
+    c = ed.update(obs(1, 5, false, 0, 200));
+    expect(c.scripted && c.changed && ed.level() == 1 && !ed.rollback_pending(),
+           "Scripted drop after suppression wins over rollback.");
+
+    Reconciler m;
+    c = m.update(obs(9, 3, false, 0, 0));
+    expect(m.level() == 3 && c.engineLevel == 3, "Engine read clamps to max wanted level.");
+    c = m.update(obs(3, 3, false, 3, 10));
+    expect(c.raiseTo == 0 && m.pending_raise() == 0, "Crime at max wanted does not request a raise.");
+    c = m.update(obs(3, 3, false, 5, 20));
+    expect(c.raiseTo == 0, "Crime above max is clamped.");
+    Reconciler m2;
+    m2.update(obs(0, 3, false, 0, 0));
+    c = m2.update(obs(0, 3, false, 9, 10));
+    expect(c.raiseTo == 3 && m2.pending_raise() == 3, "Crime level clamps to max wanted level.");
+
+    Reconciler l;
+    l.update(obs(2, 5, false, 0, 100));
+    l.update(obs(2, 5, false, 3, 110));
+    c = l.update(obs(2, 5, false, 0, 120, true, false));
+    expect(!l.synced() && l.pending_raise() == 0 && l.level() == 0 && !c.raiseTo,
+           "Crew loss resets reconciler state.");
+    c = l.update(obs(4, 5, false, 0, 130));
+    expect(l.synced() && l.level() == 4 && !c.raiseTo && !c.changed,
+           "Recovery resyncs from engine without applying stale raise.");
+    l.update(obs(4, 5, false, 1, 200));
+    c = l.update(obs(4, 5, false, 0, 210, false, true));
+    expect(!l.synced() && c.raiseTo == 0, "Gameplay loss resets state.");
+    l.set_enabled(false);
+    c = l.update(obs(4, 5, false, 1, 220));
+    expect(!l.enabled() && !l.synced() && !c.clear && c.raiseTo == 0,
+           "Disabled reconciler emits no wanted commands.");
+    l.set_enabled(true);
+    c = l.update(obs(1, 5, false, 0, 230));
+    expect(l.enabled() && l.synced() && l.level() == 1, "Re-enabling resyncs from the engine.");
+    l.set_enabled(false);
+    expect(!l.enabled() && !l.synced(), "Disabling resets internal state.");
+
+    Reconciler z;
+    c = z.update(obs(0, 0, false, 0, 0));
+    expect(c.engineLevel == 0 && z.level() == 0, "Invalid max level floors to one star.");
+    c = z.update(obs(2, 0, false, 0, 10));
+    expect(z.level() == 1 && c.engineLevel == 1, "Engine level clamps against floored max.");
+
+    wantedNativesAvailable = true;
+    expect(native_exists(shvi_engine_hash("GET_PLAYER_WANTED_LEVEL")) &&
+           native_exists(shvi_engine_hash("GET_MAX_WANTED_LEVEL")) &&
+           native_exists(shvi_engine_hash("VI_RAISE_PLAYER_WANTED_LEVEL")) &&
+           native_exists(shvi_engine_hash("CLEAR_PLAYER_WANTED_LEVEL")),
+           "Wanted native availability checks use the four co-op wanted natives.");
+    const Ref player{5, 6};
+    wantedLevel = 2;
+    maxWantedLevel = 5;
+    wantedClears = wantedRaises = wantedLevelReads = suppressCrimeCalls = 0;
+    lastRaisedWanted = 0;
+    expect(A::GET_PLAYER_WANTED_LEVEL(player) == 2 && A::GET_MAX_WANTED_LEVEL() == 5 &&
+           wantedLevelReads == 1, "Wanted read wrappers forward through the host native table.");
+    Commands applied;
+    applied.clear = true;
+    applied.raiseTo = 2;
+    apply(applied,
+          [&] { A::CLEAR_PLAYER_WANTED_LEVEL(player); },
+          [&](int level) { A::VI_RAISE_PLAYER_WANTED_LEVEL(player, level); });
+    expect(wantedClears == 1 && wantedRaises == 1 && lastRaisedWanted == 2 && wantedLevel == 2,
+           "Apply clears and raises the engine wanted level in order.");
+    applied.clear = false;
+    applied.raiseTo = 0;
+    apply(applied,
+          [&] { A::CLEAR_PLAYER_WANTED_LEVEL(player); },
+          [&](int level) { A::VI_RAISE_PLAYER_WANTED_LEVEL(player, level); });
+    expect(wantedClears == 1 && wantedRaises == 1, "Empty command batch is a no-op.");
+    A::SUPPRESS_CRIME_THIS_FRAME(player, 0u, 0, 0, 0);
+    expect(suppressCrimeCalls == 1, "Crime suppression native is mockable for co-op scuffles.");
+    wantedNativesAvailable = false;
+    expect(!native_exists(shvi_engine_hash("GET_PLAYER_WANTED_LEVEL")), "Wanted natives can be reported unavailable.");
+
+    const auto dir = std::filesystem::current_path() / ("wanted-regression-" + std::to_string(now_ms()));
+    expect(std::filesystem::create_directory(dir), "Create isolated wanted preferences.");
+    const auto path = dir / "coop.ini";
+    std::ofstream(path) << "friendly_fire = off\n";
+    coop_menu::View view{};
+    view.hasClones = view.cameraAvailable = true;
+    coop_menu::Menu menu;
+    menu.Update(view);
+    menu.Handle(Action::Open);
+    for (int i = 0; i < 11; ++i) menu.Handle(Action::Down);
+    const auto shows = [&](std::string_view text) {
+        const auto layout = menu.Layout();
+        return std::any_of(layout.begin(), layout.end(), [&](const auto& cmd) { return cmd.text == text; });
+    };
+    expect(shows("Shared Wanted Level") && shows("ON") && view.wantedSharingEnabled,
+           "Shared Wanted Level appears ON by default.");
+    const auto toggle = menu.Handle(Action::Select);
+    expect(toggle && toggle->operation == coop_menu::Operation::ToggleWantedSharing,
+           "Select toggles Shared Wanted Level without closing the menu.");
+    expect(save_coop_setting(path, setting, "off") && load_coop_setting(path, setting) == "off" &&
+           coop_setting_is(path, "friendly_fire", "off"), "Wanted sharing round-trips with existing settings.");
+    view.wantedSharingEnabled = false;
+    menu.Update(view);
+    expect(shows("OFF"), "The Shared Wanted Level tag updates live.");
+    std::filesystem::remove(path);
+    std::filesystem::remove(dir);
 }
 
 void test_ammo() {
@@ -2588,6 +2825,7 @@ int main(int argc, char** argv) {
     test_team_aim_pose();
     test_task_registry_pressure();
     test_friendly_fire_menu();
+    test_wanted_sharing();
     test_phone_camera();
     test_controller_shortcuts();
     test_vehicle_combat();

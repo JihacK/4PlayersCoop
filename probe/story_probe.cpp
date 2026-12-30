@@ -1,6 +1,7 @@
 #include "trainer.hpp"
 #include "coop_camera_view.h"
 #include "coop_menu.h"
+#include "coop_wanted.h"
 #include "coop_input_bridge.h"
 #include <algorithm>
 #include <array>
@@ -3098,25 +3099,36 @@ bool native_hit(Ref actor, const PendingShot& shot) {
     return !dispatched() || health < shot.health;
 }
 
-void observe_clone_shot(CloneSlot& c, AmmoNatives ammo, bool infinite, std::uint64_t now) {
+struct ShotOutcome {
+    bool hit = false;
+    bool fired = false;
+    Ref target{};
+};
+
+ShotOutcome observe_clone_shot(CloneSlot& c, AmmoNatives ammo, bool infinite, std::uint64_t now) {
     const auto shot = c.pendingShot;
-    if (!shot.type) return;
+    if (!shot.type) return {};
     c.pendingShot = {};
-    if (shot.infinite != infinite) return;
+    if (shot.infinite != infinite) return {};
+    ShotOutcome result{};
+    result.target = shot.target;
     const int next = ammo_stock(c.actor, shot.type);
     const char* outcome = "unconfirmed";
     if (infinite) {
         if (ammo.write && next >= 0 && next < shot.before)
             A::SET_PED_AMMO_BY_TYPE(c.actor, shot.type, shot.before, 0);
         outcome = "infinite";
+        result.fired = valid(shot.target);
     } else if (next == shot.before - 1 && next >= 0) {
         // Consume the pending request before dispatch. One native debit
         // authorizes one original volley, including the last round at zero.
         if (valid(shot.ray.vehicle) && c.reloadCapacity && c.clipWeapon == shot.weapon) ++c.shotsSinceReload;
         if (native_hit(c.actor, shot)) {
             outcome = "suppressed";
+            result.hit = valid(shot.target);
         } else if (emit_clone_ray(c.actor, shot.weapon, shot.ray)) {
             outcome = "assisted";
+            result.fired = valid(shot.target);
             // Some hosts may debit the assisted ray too. Only restore a
             // second debit observed synchronously across this exact volley.
             if (ammo.write && next > 0) {
@@ -3129,7 +3141,7 @@ void observe_clone_shot(CloneSlot& c, AmmoNatives ammo, bool infinite, std::uint
         // Most debits arrive later than the next tick. Expiry only cancels
         // an unconfirmed request, never grants a shot or deducts stock.
         c.pendingShot = shot;
-        return;
+        return {};
     }
     char line[200];
     std::snprintf(line, sizeof(line),
@@ -3137,6 +3149,7 @@ void observe_clone_shot(CloneSlot& c, AmmoNatives ammo, bool infinite, std::uint
         coop_menu::slot_tag(c.slotId), shot.weapon, shot.before, shot.immediate, next, outcome,
         static_cast<unsigned long long>(now - c.lastShotMs));
     shvi::api()->log(line);
+    return result;
 }
 
 void fire_clone_weapon(CloneSlot& c, std::uint32_t weaponHash, Vec3 aimPos, std::uint64_t now,
@@ -4088,6 +4101,7 @@ void run(void*) {
     auto healthBars = load_health_bars(coopIni);
     auto menuShortcut = coop_shortcuts::parse(load_coop_setting(coopIni, coop_shortcuts::setting));
     auto phoneCameraMode = coop_phone::parse(load_coop_setting(coopIni, coop_phone::setting));
+    bool wantedSharingEnabled = coop_wanted::parse(load_coop_setting(coopIni, coop_wanted::setting));
     bool ammoDisplay = !coop_setting_is(coopIni, "ammo_display", "off");
     bool infiniteAmmo = coop_setting_is(coopIni, "infinite_ammo", "on");
     PlayerIndicators indicators;
@@ -4110,6 +4124,12 @@ void run(void*) {
     const bool hasRemoveVehicleWindow = has("REMOVE_VEHICLE_WINDOW");
     const bool hasRelAffectsWanted = has("SET_RELATIONSHIP_GROUP_AFFECTS_WANTED_LEVEL");
     const bool hasSuppressCrime = has("SUPPRESS_CRIME_THIS_FRAME");
+    const bool wantedAvailable = has("GET_PLAYER_WANTED_LEVEL") && has("GET_MAX_WANTED_LEVEL") &&
+        has("VI_RAISE_PLAYER_WANTED_LEVEL") && has("CLEAR_PLAYER_WANTED_LEVEL");
+    coop_wanted::Reconciler wantedReconciler(wantedSharingEnabled && wantedAvailable);
+    api->log(!wantedSharingEnabled ? "story_probe: Shared Wanted Level OFF" :
+        wantedAvailable ? "story_probe: Shared Wanted Level ON" :
+        "story_probe: Shared Wanted Level ON (wanted natives unavailable)");
     const bool hasMeleeTarget = has("GET_MELEE_TARGET_FOR_PED");
     const bool hasPedInCombat = has("IS_PED_IN_COMBAT");
     const bool menuAvailable = !g_overlayDisabled && has("UI_DRAW_RECT") && has("UI_DRAW_TEXT");
@@ -4478,6 +4498,8 @@ void run(void*) {
     struct CloneHealthSample { Ref actor{}; int health = 0; };
     std::array<CloneHealthSample, 3> cloneHealthSamples{};
     std::uint64_t suppressCrimeUntil = 0;
+    int wantedCrimeLevel = 0;
+    std::uint64_t lastWantedRollbackLogMs = 0;
     std::uint64_t pendingTeamWeaponSyncAtMs = 0;
     std::uint64_t lastIdleCamPokeMs = 0;
     std::optional<AppearanceRequest> appearanceRequest;
@@ -4492,6 +4514,13 @@ void run(void*) {
     const auto is_already_tracked = [&](Ref ped) {
         const auto matches = [ped](const CloneSlot& c) { return same(c.actor, ped); };
         return detaching(ped) || std::any_of(clones.begin(), clones.end(), matches) ||
+            std::any_of(corpses.begin(), corpses.end(), matches);
+    };
+    const auto is_crew_target = [&](Ref target) {
+        if (!valid(target)) return false;
+        if (same(target, player)) return true;
+        const auto matches = [target](const CloneSlot& c) { return same(c.actor, target); };
+        return detaching(target) || std::any_of(clones.begin(), clones.end(), matches) ||
             std::any_of(corpses.begin(), corpses.end(), matches);
     };
 
@@ -4577,6 +4606,9 @@ void run(void*) {
             coopCam.nextAttemptMs = 0;
             cloneHealthSamples = {};
             suppressCrimeUntil = 0;
+            wantedReconciler.reset();
+            wantedCrimeLevel = 0;
+            lastWantedRollbackLogMs = 0;
             continue;
         }
 
@@ -4635,6 +4667,55 @@ void run(void*) {
                              passengerEntry, coopCam, indicators, reticles);
             }
             update_hud_ready(clones, coopCam.renderConfirmed, winmmPads);
+        }
+
+        if (!wantedAvailable) {
+            wantedReconciler.reset();
+            wantedCrimeLevel = 0;
+        } else {
+            const bool wantedCrewActive = !clones.empty();
+            int engineWanted = 0;
+            int maxWanted = 5;
+            bool readOk = true;
+            if (wantedReconciler.enabled() && wantedCrewActive) {
+                engineWanted = A::GET_PLAYER_WANTED_LEVEL(player);
+                readOk = dispatched() != 0;
+                if (readOk) {
+                    maxWanted = A::GET_MAX_WANTED_LEVEL();
+                    readOk = dispatched() != 0;
+                }
+            }
+            if (!readOk) {
+                wantedReconciler.reset();
+                wantedCrimeLevel = 0;
+            } else {
+                const bool suppressingWanted = hasSuppressCrime && tNow < suppressCrimeUntil;
+                const auto commands = wantedReconciler.update(
+                    {playing, wantedCrewActive, engineWanted, maxWanted, suppressingWanted, wantedCrimeLevel, tNow});
+                wantedCrimeLevel = 0;
+                if (commands.clear || commands.raiseTo > 0) {
+                    coop_wanted::apply(commands,
+                        [&] { A::CLEAR_PLAYER_WANTED_LEVEL(player); },
+                        [&](int level) { A::VI_RAISE_PLAYER_WANTED_LEVEL(player, level); });
+                }
+                if (commands.rollback && commands.clear) {
+                    if (tNow - lastWantedRollbackLogMs >= 1000) {
+                        char line[160];
+                        std::snprintf(line, sizeof(line), "story_probe: wanted rollback to %d (engine=%d)",
+                                      commands.level, commands.engineLevel);
+                        api->log(line);
+                        lastWantedRollbackLogMs = tNow;
+                    }
+                } else if (commands.appliedRaise || commands.scripted || commands.timedOut) {
+                    char line[160];
+                    std::snprintf(line, sizeof(line), "story_probe: wanted level %d engine=%d%s%s%s",
+                                  commands.level, commands.engineLevel,
+                                  commands.appliedRaise ? " applied-raise" : "",
+                                  commands.scripted ? " external" : "",
+                                  commands.timedOut ? " raise-timeout" : "");
+                    api->log(line);
+                }
+            }
         }
 
         XInputState padStates[4]{};
@@ -4946,6 +5027,7 @@ void run(void*) {
                 view.ammoDisplay = ammoDisplay;
                 view.infiniteAmmo = infiniteAmmo;
                 view.friendlyFireEnabled = friendlyFireEnabled;
+                view.wantedSharingEnabled = wantedSharingEnabled;
                 view.autoReviveClones = autoReviveClones;
                 view.testingEnabled = testingEnabled;
                 view.testingAvailable = view.testingEnabled && has_main_device() && view.hasClones;
@@ -5120,6 +5202,22 @@ void run(void*) {
                         }
                         break;
                     }
+                    case coop_menu::Operation::ToggleWantedSharing:
+                        wantedSharingEnabled = !wantedSharingEnabled;
+                        wantedReconciler.set_enabled(wantedSharingEnabled && wantedAvailable);
+                        wantedCrimeLevel = 0;
+                        if (save_coop_setting(coopIni, coop_wanted::setting,
+                                              wantedSharingEnabled ? "on" : "off")) {
+                            set_status(!wantedSharingEnabled ? "Shared Wanted Level OFF" :
+                                wantedAvailable ? "Shared Wanted Level ON" :
+                                "Shared Wanted Level ON (native unavailable)");
+                            api->log(wantedSharingEnabled ? "story_probe: Shared Wanted Level ON" :
+                                                           "story_probe: Shared Wanted Level OFF");
+                        } else {
+                            set_status("Shared Wanted Level changed, but coop.ini could not be saved");
+                            api->log("story_probe: could not save Shared Wanted Level in coop.ini");
+                        }
+                        break;
                     case coop_menu::Operation::ToggleCloneRevive:
                         autoReviveClones = !autoReviveClones;
                         if (save_coop_setting(coopIni, "clone_revive", autoReviveClones ? "auto" : "manual")) {
@@ -6748,7 +6846,14 @@ void run(void*) {
             auto& c = clones[i];
 
             if (same(c.actor, player) || tNow < c.reviveGraceUntilMs) continue;
-            if (c.pendingShot.type) observe_clone_shot(c, ammoNatives, infiniteAmmo, tNow);
+            if (c.pendingShot.type) {
+                const auto outcome = observe_clone_shot(c, ammoNatives, infiniteAmmo, tNow);
+                if (wantedAvailable && wantedReconciler.enabled() && (outcome.hit || outcome.fired)) {
+                    const bool targetExists = valid(outcome.target) && A::DOES_ENTITY_EXIST(outcome.target);
+                    wantedCrimeLevel = std::max(wantedCrimeLevel, coop_wanted::attack_crime_level(
+                        true, targetExists, is_crew_target(outcome.target)));
+                }
+            }
 
             Vec3 cpos = clonePositions[i];
             bool inVeh = cloneInVehList[i];
@@ -7344,6 +7449,11 @@ void run(void*) {
                         (!c.meleeTaskIssued || tNow - c.lastMeleeTaskMs >= 2000)) {
                         A::TASK_COMBAT_PED(c.actor, target, 0, 0, 0, 0);
                         if (dispatched()) {
+                            if (wantedAvailable && wantedReconciler.enabled()) {
+                                const bool targetExists = valid(target) && A::DOES_ENTITY_EXIST(target);
+                                wantedCrimeLevel = std::max(wantedCrimeLevel, coop_wanted::attack_crime_level(
+                                    true, targetExists, is_crew_target(target)));
+                            }
                             c.footAimTask.forget(c.actor);
                             c.meleeTaskIssued = true;
                             c.lastMeleeTaskMs = tNow;

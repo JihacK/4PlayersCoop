@@ -15,6 +15,7 @@ This fork is based on 4PlayersCoop v2.2.0 and targets VODKA Continued 1.1.4 on L
 - Adds `patches/vodka-continued-1.1.4-coop.patch` for VODKA Continued 1.1.4. The patch wires 4PlayersCoop into the VODKA Continued host, routes co-op input and camera ownership, isolates pause input, and prevents keyboard actions from leaking between players.
 - Disables VODKA Continued’s first-person FOV override while ScriptHook VI owns the co-op camera.
 - Keeps the bundled 4PlayersCoop runtime files (`shvi_core.dll`, `story_probe.asi`, `coop.ini`, and `natives/1794606036.json`).
+- Adds **Shared Wanted Level** (`wanted_sharing = on|off` in `coop.ini`, default `on`; toggle in the F8 menu). The crew uses P1's engine wanted level; clone attacks on valid non-crew targets request a shared raise, friendly-fire scuffles are suppressed and rolled back, and scripted wanted changes remain authoritative. See [WANTED-LEVEL-SHARING-NOTES.md](WANTED-LEVEL-SHARING-NOTES.md) for binary evidence, lifecycle behavior, and unverified in-game caveats.
 - Adds `Play-Vodka-Coop.cmd` with `scripts/launch-vodka-coop.ps1` for Windows, and `play-vodka-coop.sh` for Linux.
 - Adds `scripts/update-coop.sh` and [UPDATER.md](UPDATER.md) for manual updates when VODKA Continued publishes a new stable tag.
 
@@ -110,11 +111,12 @@ Run `scripts/update-coop.sh` manually when VODKA Continued publishes a new stabl
 
 ## Controls and F8 menu
 
-P1 controls the protagonist. Each player from P2 to P4 controls a clone. Open the Co-op menu with **F8** or the controller shortcut shown in [CONTROLS.md](CONTROLS.md). Choose each player’s device on their page before creating clones. Only P1 and the keyboard player can pause the game. P2 to P4 controllers cannot trigger pause by accident.
+P1 controls the protagonist. Each player from P2 to P4 controls a clone. Open the Co-op menu with **F8** or the controller shortcut shown in [CONTROLS.md](CONTROLS.md). Choose each player’s device on their page before creating clones. Only P1 and the keyboard player can pause the game. P2 to P4 controllers cannot trigger pause by accident. The **Shared Wanted Level** switch lives in the F8 menu's Gameplay section and saves to `coop.ini`.
 
 ## Known limitations
 
-- Clones implement a subset of native GTA VI actions. Police response, wanted levels, and some ambient behavior do not have dedicated co-op rules.
+- Clones implement a subset of native GTA VI actions and some ambient behavior has no dedicated co-op rules.
+- Shared Wanted Level uses GTA VI's single local-player wanted state and adds clone crime detection for direct shots and unarmed melee/combat tasks. In-game clone-crime/police behavior, mission interactions, and `VI_RAISE_PLAYER_WANTED_LEVEL` exact semantics are not yet verified; police dispatch/targeting is not separately coordinated. See [WANTED-LEVEL-SHARING-NOTES.md](WANTED-LEVEL-SHARING-NOTES.md). Windows builds are **not tested on windows**.
 - The keyboard clone on foot uses P1’s camera frame for movement and auto-aim. Use a controller for each clone when each player needs independent stick look.
 - Assign one device per player. Do not expose a DualShock 4 or DualSense through a virtual Xbox wrapper while using its native HID mode.
 - VODKA Continued 1.1.4 is the targeted host. A new VODKA Continued tag can change host internals, so test the F8 menu, input ownership, and camera after each update.
