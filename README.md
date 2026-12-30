@@ -2,7 +2,7 @@
 
 This fork is based on 4PlayersCoop v2.2.0 and targets VODKA Continued 1.1.4 on Linux and Windows. It adds local shared-screen co-op for up to four players, keeps the original 4PlayersCoop source by vyksav, and includes the host patch needed for VODKA Continued.
 
-**Status:** Updated for VODKA Continued 1.1.4 and built locally; manual gameplay test pending. Not tested on Windows.
+**Status:** Updated for VODKA Continued 1.1.4; Shared Wanted Level and P2-P4 Classic Walk manually tested on Linux. Not tested on Windows.
 
 > **Warning: Back up your save file before installing or launching co-op.** This fork uses the same save folder as your VODKA Continued installation. A crash, mod bug, or host update can corrupt the shared save. Copy your saves folder to another location before your first launch. See `IMPORTANT-BACKUP-SAVES.txt` in the release archive.
 
@@ -117,7 +117,7 @@ P1 controls the protagonist. Each player from P2 to P4 controls a clone. Open th
 ## Known limitations
 
 - Clones implement a subset of native GTA VI actions and some ambient behavior has no dedicated co-op rules.
-- Shared Wanted Level uses GTA VI's single local-player wanted state and adds clone crime detection for direct shots and unarmed melee/combat tasks. In-game clone-crime/police behavior, mission interactions, and `VI_RAISE_PLAYER_WANTED_LEVEL` exact semantics are not yet verified; police dispatch/targeting is not separately coordinated. See [WANTED-LEVEL-SHARING-NOTES.md](WANTED-LEVEL-SHARING-NOTES.md). Windows builds are **not tested on windows**.
+- Shared Wanted Level uses GTA VI's single local-player wanted state and adds clone crime detection for direct shots and unarmed melee/combat tasks. Shared Wanted Level and Classic Walk were manually tested in-game on Linux; police dispatch/targeting is not separately coordinated, and vehicle/explosion/property crimes by clones are not explicitly converted into shared wanted raises. See [WANTED-LEVEL-SHARING-NOTES.md](WANTED-LEVEL-SHARING-NOTES.md). Windows builds are **not tested on windows**.
 - The keyboard clone on foot uses P1’s camera frame for movement and auto-aim. Use a controller for each clone when each player needs independent stick look.
 - Assign one device per player. Do not expose a DualShock 4 or DualSense through a virtual Xbox wrapper while using its native HID mode.
 - VODKA Continued 1.1.4 is the targeted host. A new VODKA Continued tag can change host internals, so test the F8 menu, input ownership, and camera after each update.

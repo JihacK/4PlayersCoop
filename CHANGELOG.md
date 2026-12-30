@@ -2,18 +2,19 @@
 
 All notable changes to 4PlayersCoop are documented here, following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [2.2.0-continued-1.1.4-r2] - 2026-12-30 (pre-release)
 
 ### Added
 
-- **Shared Wanted Level** (`wanted_sharing = on|off` in `coop.ini`, default `on`; **Shared Wanted Level** toggle in the F8 menu). P1's engine wanted state is the authoritative crew state; clone firearm attacks and unarmed melee/combat task issues against valid non-crew targets request a one-shot shared wanted raise, while friendly-fire/scuffle suppression rolls back unwanted stars and scripted wanted changes remain authoritative. State resets on gameplay loss, loading/save reload, arrest, crew loss, and resyncs when crew gameplay resumes. See `WANTED-LEVEL-SHARING-NOTES.md` for binary evidence and unverified in-game caveats.
+- **Shared Wanted Level** (`wanted_sharing = on|off` in `coop.ini`, default `on`; **Shared Wanted Level** toggle in the F8 menu). P1's engine wanted state is the authoritative crew state; clone firearm attacks and unarmed melee/combat task issues against valid non-crew targets request a one-shot shared wanted raise, while friendly-fire/scuffle suppression rolls back unwanted stars and scripted wanted changes remain authoritative. State resets on gameplay loss, loading/save reload, arrest, crew loss, and resyncs when crew gameplay resumes. See `WANTED-LEVEL-SHARING-NOTES.md` for binary evidence and caveats.
 - Regression coverage for the pure wanted reconciler, wanted native availability/mocks, menu row/toggle/persistence, and updated 18-row F8 root layout/navigation checks.
 - **P2-P4 Classic Walk** (`classic_walk = off` in `coop.ini`, default `off`; **P2-P4 Classic Walk** toggle in the F8 menu). P2–P4 walk at a fixed pace at full stick deflection while holding L3, A/Cross or Shift sprints; Classic Walk sprints use a longer 9 m movement target so characters keep running between task refreshes. P1 and driving controls are unchanged.
 
 ### Notes
 
-- In-game clone-crime/police behavior and exact `VI_RAISE_PLAYER_WANTED_LEVEL` semantics remain unverified; police dispatch/targeting is not separately coordinated.
-- Windows builds remain **not tested on windows**.
+- Pre-release packaged for VODKA Continued 1.1.4 on Linux and Windows. Shared Wanted Level and P2-P4 Classic Walk were manually tested in-game on Linux; Windows builds remain **not tested on windows**.
+- Police dispatch/targeting is not separately coordinated, and vehicle/explosion/property crimes by clones are not explicitly converted into shared wanted raises.
+- The `wanted-sharing` branch is packaged here; split-screen remains separate and excluded.
 
 ## [2.2.0]
 

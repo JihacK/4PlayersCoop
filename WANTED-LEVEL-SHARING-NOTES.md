@@ -1,6 +1,6 @@
 # Shared Wanted Level Notes
 
-Status: **implemented on the `wanted-sharing` branch; offline regression checks pass, in-game validation pending.** This note records the design, binary evidence, lifecycle rules, tests, and remaining runtime unknowns for sharing GTA VI wanted state across the co-op crew. Windows builds remain **not tested on windows**.
+Status: **implemented on the `wanted-sharing` branch; offline regression checks pass and in-game gameplay was manually tested on Linux.** This note records the design, binary evidence, lifecycle rules, tests, and remaining limitations for sharing GTA VI wanted state across the co-op crew. Windows builds remain **not tested on windows**.
 
 ## Configuration and menu
 
@@ -19,7 +19,7 @@ GTA VI build `1794606036` exposes wanted state as a single local-player state ra
 - `GET_MAX_WANTED_LEVEL()` takes no arguments. `SUPPRESS_CRIME_THIS_FRAME(Ped, uint, int, int, int)` and `REPORT_CRIME(int)` are the other relevant corroborated natives.
 - Wrappers and signatures match `sdk/include/shvi/natives_full.hpp` and `runtime/shvi/natives/1794606036.json`.
 
-Because the three wanted-level natives target the local protagonist regardless of the passed entity, clones cannot maintain independent engine wanted levels. The implementation therefore treats P1's engine wanted state as the authoritative crew state instead of polling or mirroring fake per-clone values. The exact runtime difference between `VI_RAISE_PLAYER_WANTED_LEVEL` raising stars immediately versus only wanted score/threshold remains unverified without an in-game test.
+Because the three wanted-level natives target the local protagonist regardless of the passed entity, clones cannot maintain independent engine wanted levels. The implementation therefore treats P1's engine wanted state as the authoritative crew state instead of polling or mirroring fake per-clone values. Manual gameplay on Linux confirmed the shared raise works; the internal difference between `VI_RAISE_PLAYER_WANTED_LEVEL` raising stars immediately versus updating wanted score/threshold was not separately instrumented.
 
 ## Implemented behavior
 
@@ -63,15 +63,13 @@ Because the three wanted-level natives target the local protagonist regardless o
   - max-level clamping, crew/gameplay lifecycle resets, disable/re-enable sync, and invalid max-level flooring;
   - mock native availability and `native_call` wrappers for `GET_PLAYER_WANTED_LEVEL`, `GET_MAX_WANTED_LEVEL`, `VI_RAISE_PLAYER_WANTED_LEVEL`, `CLEAR_PLAYER_WANTED_LEVEL`, and crime suppression;
   - menu label, ON/OFF tag, toggle operation, and settings persistence.
-- Existing menu layout and navigation tests were updated for the 17th row and shifted indices.
-- Builds performed manually with `clang-cl` + `lld-link` against the ScriptHook VI headers and xwin SDK/CRT. `/EHa` is required in this clang-cl build so the trainer's SEH-guarded task reads keep working under Wine. `coop_regression.exe` passed all checks under Wine; `story_probe.asi` compiles and links. The installed runtime plugin was not overwritten during this verification.
+- Existing menu layout and navigation tests were updated for the added rows and shifted indices.
+- Builds performed manually with `clang-cl` + `lld-link` against the ScriptHook VI headers and xwin SDK/CRT. `/EHa` is required in this clang-cl build so the trainer's SEH-guarded task reads keep working under Wine. `coop_regression.exe` passed all checks under Wine; `story_probe.asi` compiled, linked, and was manually tested in-game on Linux.
 
 ## Remaining unknowns and limitations
 
-- **Not tested in game yet.** No in-game run has verified that clone attacks plus the reconciler raise P1's displayed/engine wanted stars as intended, nor how quickly the engine mirrors `VI_RAISE_PLAYER_WANTED_LEVEL`.
-- Whether clone peds naturally generate engine crimes that reach P1's wanted state is unverified; the reconciler adds explicit clone-crime raises so it does not rely on that assumption.
-- Police dispatch, targeting, evasion, arrest, scanner/audio, and HUD behavior for clones remain engine/unverified behavior. There is no separate police-target coordination or per-clone wanted state.
+- Shared Wanted Level was manually tested in-game on Linux. Windows binaries remain **not tested on windows**.
+- Whether clone peds naturally generate engine crimes that reach P1's wanted state was not separately instrumented; the reconciler adds explicit clone-crime raises so it does not rely on that assumption.
+- Police dispatch, targeting, evasion, arrest, scanner/audio, and HUD behavior for clones remain engine behavior. There is no separate police-target coordination or per-clone wanted state.
 - Only direct clone firearm attacks and unarmed melee/combat task issues are classified by the plugin. Vehicle crimes, explosions, fire, thrown weapons, reckless driving, and property damage by clones are not explicitly converted into shared wanted raises.
-- `VI_RAISE_PLAYER_WANTED_LEVEL` exact semantics (immediate star increase versus score-only/threshold behavior) remain unverified in-game as noted above.
-- Scripted/mission wanted changes are accepted when observed as engine changes, but a scripted wanted rise occurring during an active friendly-fire suppression window is treated as scuffle escalation and rolled back until suppression ends. This trade-off prioritizes the friendly-fire requirement; in-game mission testing is still needed.
-- Windows binaries remain **not tested on windows**.
+- Scripted/mission wanted changes are accepted when observed as engine changes, but a scripted wanted rise occurring during an active friendly-fire suppression window is treated as scuffle escalation and rolled back until suppression ends. This trade-off prioritizes the friendly-fire requirement; mission interactions during active suppression were not separately tested.
