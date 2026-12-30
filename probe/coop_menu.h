@@ -313,7 +313,7 @@ public:
 
         Button(root, "P2-P4 Classic Walk", {Operation::ToggleClassicWalk})
             .Tag(view.classicWalk ? "ON" : "OFF", view.classicWalk ? kTagOn : kTagMuted)
-            .Hint("Walk instead of jogging. Hold L3, A/Cross or Shift to sprint.");
+            .Hint("Tap L3 to toggle jog. Hold L3, A/Cross or Shift to sprint.");
 
         auto& appearance = menu_->AddPage("Appearance borrowing [Beta]");
         root.Submenu("Appearance borrowing", appearance)

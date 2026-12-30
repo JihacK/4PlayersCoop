@@ -280,6 +280,7 @@ struct CloneInput {
     float steer = 0.0f;
     bool walk = false;
     bool sprint = false;
+    bool l3Held = false;
     bool aim = false;
     bool fire = false;
     bool weaponCyclePressed = false;
@@ -296,8 +297,30 @@ struct CloneInput {
 };
 
 void reserve_menu_buttons(CloneInput& in) {
-    in.sprint = in.handbrake = in.interactPressed = in.weaponCyclePressed = false;
+    in.sprint = in.l3Held = in.handbrake = in.interactPressed = in.weaponCyclePressed = false;
 }
+
+struct ClassicWalkL3 {
+    static constexpr std::uint64_t kHoldMs = 180;
+    bool jog = false;
+    bool wasDown = false;
+    std::uint64_t downAtMs = 0;
+
+    bool update(bool down, std::uint64_t now, bool enabled) {
+        if (!enabled) {
+            jog = false;
+            wasDown = down;
+            downAtMs = down ? now - kHoldMs : 0;
+            return down;
+        }
+        if (!wasDown && down) downAtMs = now;
+        if (wasDown && !down && now - downAtMs < kHoldMs) jog = !jog;
+        wasDown = down;
+        return down && now - downAtMs >= kHoldMs;
+    }
+
+    void cancel() { wasDown = false; }
+};
 
 // Keep the original aim and muzzle while the engine posts the ammo debit.
 struct CloneRay {
@@ -359,6 +382,7 @@ struct CloneSlot {
     Ref actor{};
     std::size_t slotId = 0;
     InputDevice device = InputDevice::None;
+    ClassicWalkL3 classicWalkL3{};
     bool usesNpcAppearance = false;
     Ref persChar{};
     std::uint64_t customModelKey = 0;
@@ -1764,7 +1788,8 @@ CloneInput read_device_input(InputDevice dev, const XInputState padStates[4], co
             in.throttle   = static_cast<float>(gp.bRightTrigger) / 255.0f;
             in.brake      = static_cast<float>(gp.bLeftTrigger) / 255.0f;
             in.steer      = lx;
-            in.sprint     = (gp.wButtons & (kXInputA | kXInputLeftThumb)) != 0;
+            in.sprint     = (gp.wButtons & kXInputA) != 0;
+            in.l3Held     = (gp.wButtons & kXInputLeftThumb) != 0;
             in.aim        = gp.bLeftTrigger > 80;
             in.fire       = gp.bRightTrigger > 120;
             in.accel      = gp.bRightTrigger > kXInputTriggerThresh;
@@ -1796,7 +1821,8 @@ CloneInput read_device_input(InputDevice dev, const XInputState padStates[4], co
             in.throttle   = (b & (1u << 7)) ? 1.0f : 0.0f;
             in.brake      = (b & (1u << 6)) ? 1.0f : 0.0f;
             in.steer      = lx;
-            in.sprint     = (b & ((1u << 1) | (1u << 10))) != 0;
+            in.sprint     = (b & (1u << 1)) != 0;
+            in.l3Held     = (b & (1u << 10)) != 0;
             in.aim        = (b & (1u << 6)) != 0;
             in.fire       = (b & (1u << 7)) != 0;
             in.accel      = (b & (1u << 7)) != 0;
@@ -4029,9 +4055,10 @@ constexpr float movement_lookahead(bool classic, bool sprint) {
     return classic && sprint ? 9.0f : 4.5f;
 }
 
-float desired_walk_pace(float inputMag, bool sprint, bool walk) {
+float desired_walk_pace(float inputMag, bool sprint, bool walk, bool jog = false) {
     if (sprint) return 3.0f;
     if (walk) return 1.0f;
+    if (jog) return 2.0f;
     return clampf(0.25f + clampf(inputMag, 0.0f, 1.0f) * 1.75f, 0.25f, 2.0f);
 }
 
@@ -6919,12 +6946,17 @@ void run(void*) {
             CloneInput in = device == InputDevice::None ? CloneInput{} :
                 read_device_input(device, padStates, padConnected, winmmPads, prevJump, prevVehToggle,
                                   prevWeaponCycle, prevInteract, keyboardInput);
-            if (navigating && device != InputDevice::Keyboard) reserve_menu_buttons(in);
+            if (navigating && device != InputDevice::Keyboard) {
+                reserve_menu_buttons(in);
+                c.classicWalkL3.cancel();
+            }
             if (appearanceRequest && device == InputDevice::Keyboard) {
                 in.aim = false;
                 in.fire = false;
                 in.manualSwitchDir = 0;
             }
+            const bool l3Sprint = c.classicWalkL3.update(in.l3Held, tNow, classicWalk);
+            const bool sprint = in.sprint || l3Sprint;
             if (c.settlePosActive) {
                 const bool playerSteered = std::hypot(in.moveFwd, in.moveRight) > 0.15f;
                 if (inVeh || playerSteered || in.aim || tNow >= c.settlePosUntilMs) {
@@ -7524,7 +7556,9 @@ void run(void*) {
                 dx /= length;
                 dy /= length;
                 const float heading = wrap_rad(std::atan2(-dx, dy));
-                const float targetPace = desired_walk_pace(inputMag, in.sprint, in.walk || classicWalk);
+                const bool jog = classicWalk && c.classicWalkL3.jog && !in.walk;
+                const bool walk = in.walk || (classicWalk && !jog);
+                const float targetPace = desired_walk_pace(inputMag, sprint, walk, jog);
                 const float paceAlpha = 1.0f - std::exp(-(targetPace > c.smoothedPace ? 12.0f : 16.0f) * dt);
                 c.smoothedPace = c.wasMoving
                     ? (c.smoothedPace + (targetPace - c.smoothedPace) * paceAlpha)
@@ -7533,7 +7567,7 @@ void run(void*) {
                 if (mode == MoveMode::Anim && hasWalkTask) {
                     if (refresh_walk_task(c, heading, targetPace, tNow)) {
                         // Avoid approaching the end of a short path while sprinting.
-                        const float reach = movement_lookahead(classicWalk, in.sprint);
+                        const float reach = movement_lookahead(classicWalk, sprint);
                         const Vec3 dest{cpos.x + dx * reach, cpos.y + dy * reach, cpos.z};
                         const bool reverse = c.wasMoving && c.lastTaskHdgRad >= 0.0f &&
                             angle_diff_rad(heading, c.lastTaskHdgRad) > 1.2f;
@@ -7550,7 +7584,7 @@ void run(void*) {
                     if (hasDesHeading) A::SET_PED_DESIRED_HEADING(c.actor, heading);
                     if (hasDesBlend) A::SET_PED_DESIRED_MOVE_BLEND_RATIO(c.actor, c.smoothedPace);
                 } else {
-                    const float speed = (in.sprint ? 6.5f : 2.4f) * inputMag;
+                    const float speed = (sprint ? 6.5f : 2.4f) * inputMag;
                     const Vec3 next{cpos.x + dx * speed * dt, cpos.y + dy * speed * dt, cpos.z};
                     teleport_ped_safe(c.actor, next);
                     if (hasHeading) A::SET_ENTITY_HEADING(c.actor, heading);

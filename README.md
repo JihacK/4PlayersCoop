@@ -16,7 +16,7 @@ This fork is based on 4PlayersCoop v2.2.0 and targets VODKA Continued 1.1.4 on L
 - Disables VODKA Continued’s first-person FOV override while ScriptHook VI owns the co-op camera.
 - Keeps the bundled 4PlayersCoop runtime files (`shvi_core.dll`, `story_probe.asi`, `coop.ini`, and `natives/1794606036.json`).
 - Adds **Shared Wanted Level** (`wanted_sharing = on|off` in `coop.ini`, default `on`; toggle in the F8 menu). The crew uses P1's engine wanted level; clone attacks on valid non-crew targets request a shared raise, friendly-fire scuffles are suppressed and rolled back, and scripted wanted changes remain authoritative. See [WANTED-LEVEL-SHARING-NOTES.md](WANTED-LEVEL-SHARING-NOTES.md) for binary evidence, lifecycle behavior, and unverified in-game caveats.
-- Adds **P2-P4 Classic Walk** (`classic_walk = on|off` in `coop.ini`, default `off`; toggle in the F8 menu) so P2–P4 walk at a fixed pace at full stick deflection and sprint with L3, A/Cross or Shift. Sprinting with Classic Walk enabled uses a 9 m movement target. P1 and driving controls are unchanged.
+- Adds **P2-P4 Classic Walk** (`classic_walk = on|off` in `coop.ini`, default `off`; toggle in the F8 menu) so P2–P4 walk at a fixed pace at full stick deflection. Tap **L3** to toggle fixed jog pace; hold **L3**, **A/Cross**, or **Shift** to sprint. Sprinting with Classic Walk enabled uses a 9 m movement target. P1 and driving controls are unchanged.
 - Adds `Play-Vodka-Coop.cmd` with `scripts/launch-vodka-coop.ps1` for Windows, and `play-vodka-coop.sh` for Linux.
 - Adds `scripts/update-coop.sh` and [UPDATER.md](UPDATER.md) for manual updates when VODKA Continued publishes a new stable tag.
 

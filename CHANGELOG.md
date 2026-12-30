@@ -2,6 +2,12 @@
 
 All notable changes to 4PlayersCoop are documented here, following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- **P2-P4 Classic Walk:** a quick **L3** tap now toggles fixed jog pace for that clone instead of doing nothing, while holding **L3**, **A/Cross**, or **Shift** still sprints. Holding L3 kicks in after a short tap threshold and does not change the toggled walk/jog pace.
+
 ## [2.2.0-continued-1.1.4-r2] - 2026-12-30 (pre-release)
 
 ### Added

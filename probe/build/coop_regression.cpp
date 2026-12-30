@@ -2636,6 +2636,23 @@ void test_exclusive_driver_guard() {
            desired_walk_pace(0.2f, false, true) == 1.0f &&
            desired_walk_pace(1.0f, true, true) == 3.0f,
            "Classic Walk is opt-in and explicit sprint takes priority.");
+    expect(desired_walk_pace(0.2f, false, false, true) == 2.0f &&
+           desired_walk_pace(0.2f, true, false, true) == 3.0f &&
+           desired_walk_pace(0.2f, false, true, true) == 1.0f,
+           "Toggled jog uses fixed jog pace, with walk and sprint taking priority.");
+    {
+        ClassicWalkL3 l3;
+        expect(!l3.jog && !l3.update(true, 1000, true) && !l3.update(false, 1060, true) && l3.jog,
+               "A quick L3 tap toggles fixed jog pace without sprinting.");
+        expect(!l3.update(true, 2000, true) && !l3.update(true, 2100, true) &&
+               l3.update(true, 2180, true) && l3.update(true, 2200, true) &&
+               !l3.update(false, 2250, true) && l3.jog,
+               "Holding L3 sprints after the tap threshold without changing the toggled pace.");
+        expect(!l3.update(true, 3000, true) && !l3.update(false, 3060, true) && !l3.jog,
+               "A second L3 tap toggles jog back off.");
+        expect(l3.update(true, 4000, false) && !l3.jog && !l3.update(false, 4050, false),
+               "Classic Walk off keeps normal immediate L3 sprint and clears toggled jog.");
+    }
     expect(desired_walk_pace(0.10f, false, false) < 0.50f &&
            desired_walk_pace(1.0f, false, false) == 2.0f &&
            desired_walk_pace(1.0f, false, true) == 1.0f &&
@@ -2811,10 +2828,11 @@ int main(int argc, char** argv) {
            "A host camera request must trigger once.");
     CloneInput moving{};
     moving.moveFwd = moving.steer = 0.75f;
-    moving.sprint = moving.interactPressed = moving.handbrake = moving.weaponCyclePressed = true;
+    moving.sprint = moving.l3Held = moving.interactPressed = moving.handbrake = moving.weaponCyclePressed = true;
     reserve_menu_buttons(moving);
-    expect(moving.moveFwd == 0.75f && moving.steer == 0.75f && !moving.sprint && !moving.interactPressed &&
-           !moving.handbrake && !moving.weaponCyclePressed, "Menu navigation preserves walking and steering.");
+    expect(moving.moveFwd == 0.75f && moving.steer == 0.75f && !moving.sprint && !moving.l3Held &&
+           !moving.interactPressed && !moving.handbrake && !moving.weaponCyclePressed,
+           "Menu navigation preserves walking and steering.");
     expect(test_input_page(), "The plugin must use a supported, coherent host input page and update its route.");
     test_protagonist_input();
     const auto pad = host_gamepad({0x0000800100ff1020, 0x7fff0000});
@@ -3021,6 +3039,9 @@ int main(int argc, char** argv) {
     pads[1].Gamepad.wButtons = kXInputA;
     auto input = read_device_input(InputDevice::Pad1, pads, connected, joy, prevJump, prevVeh, prevWeapon);
     expect(input.moveFwd > 0.99f && input.sprint && !input.jumpPressed, "A sprints while analog movement remains active.");
+    pads[1].Gamepad.wButtons = kXInputLeftThumb;
+    input = read_device_input(InputDevice::Pad1, pads, connected, joy, prevJump, prevVeh, prevWeapon);
+    expect(input.l3Held && !input.sprint, "L3 is tracked separately so Classic Walk can distinguish taps from holds.");
     pads[1].Gamepad.wButtons = kXInputX | kXInputY;
     input = read_device_input(InputDevice::Pad1, pads, connected, joy, prevJump, prevVeh, prevWeapon);
     expect(input.jumpPressed && input.vehTogglePressed, "X jumps and Y enters on the press.");
