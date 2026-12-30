@@ -141,7 +141,7 @@ if ($config -and $config.launch -and $config.launch.streamBudget) {
 $arguments += '--'
 if ($skipIntro) { $arguments += '-skipToIIS' }
 
-Write-Host '4PlayersCoop v2.1.0 for VODKA Continued 1.1.3 (jihack fork)'
+Write-Host '4PlayersCoop v2.2.0 fork for VODKA Continued 1.1.4 (jihack fork)'
 Write-Host 'Status: Not tested on Windows. Report issues on the fork repository.'
 Write-Host 'Open the Co-op Menu in-game with F8 or LB/L1 + D-pad Left.'
 Write-Host "Game:   $title"

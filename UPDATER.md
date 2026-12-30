@@ -34,12 +34,12 @@ Start from a VODKA Continued checkout and a `coop-port` branch. The branch must 
 git clone https://git.gtahub.st/ClemEsBot1/vodka-continued.git \
   "$HOME/Games/vodka-coop-port/vodka-port2"
 cd "$HOME/Games/vodka-coop-port/vodka-port2"
-git checkout -b coop-port vodka-continued-1.1.3
-git apply /path/to/4PlayersCoop/patches/vodka-continued-1.1.3-coop.patch
+git checkout -b coop-port vodka-continued-1.1.4
+git apply /path/to/4PlayersCoop/patches/vodka-continued-1.1.4-coop.patch
 git add -A
 git commit -m "Port 4PlayersCoop to VODKA Continued"
 mkdir -p "$HOME/Games/vodka-coop-port/updater"
-printf 'vodka-continued-1.1.3\n' > "$HOME/Games/vodka-coop-port/updater/base-tag"
+printf 'vodka-continued-1.1.4\n' > "$HOME/Games/vodka-coop-port/updater/base-tag"
 ```
 
 If you already have a working co-op port branch, keep its existing base tag in `updater/base-tag`. The script uses that file to compare the current base against the latest upstream tag.

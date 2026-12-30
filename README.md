@@ -1,8 +1,8 @@
 # 4PlayersCoop for VODKA Continued
 
-This fork runs 4PlayersCoop v2.1.0 with VODKA Continued 1.1.3 on Linux and Windows. It adds local shared-screen co-op for up to four players, keeps the original 4PlayersCoop source by vyksav, and includes the host patch needed for VODKA Continued.
+This fork is based on 4PlayersCoop v2.2.0 and targets VODKA Continued 1.1.4 on Linux and Windows. It adds local shared-screen co-op for up to four players, keeps the original 4PlayersCoop source by vyksav, and includes the host patch needed for VODKA Continued.
 
-**Status:** Tested on Linux with VODKA Continued 1.1.3. Not tested on Windows.
+**Status:** Updated for VODKA Continued 1.1.4 and built locally; manual gameplay test pending. Not tested on Windows.
 
 > **Warning: Back up your save file before installing or launching co-op.** This fork uses the same save folder as your VODKA Continued installation. A crash, mod bug, or host update can corrupt the shared save. Copy your saves folder to another location before your first launch. See `IMPORTANT-BACKUP-SAVES.txt` in the release archive.
 
@@ -12,9 +12,9 @@ This fork runs 4PlayersCoop v2.1.0 with VODKA Continued 1.1.3 on Linux and Windo
 
 ## What this fork changes
 
-- Adds `patches/vodka-continued-1.1.3-coop.patch` for VODKA Continued 1.1.3. The patch wires 4PlayersCoop into the VODKA Continued host, routes co-op input and camera ownership, isolates pause input, and prevents keyboard actions from leaking between players.
+- Adds `patches/vodka-continued-1.1.4-coop.patch` for VODKA Continued 1.1.4. The patch wires 4PlayersCoop into the VODKA Continued host, routes co-op input and camera ownership, isolates pause input, and prevents keyboard actions from leaking between players.
 - Disables VODKA Continued’s first-person FOV override while ScriptHook VI owns the co-op camera.
-- Keeps the original 4PlayersCoop v2.1.0 runtime files (`shvi_core.dll`, `story_probe.asi`, `coop.ini`, and `natives/1794606036.json`).
+- Keeps the bundled 4PlayersCoop runtime files (`shvi_core.dll`, `story_probe.asi`, `coop.ini`, and `natives/1794606036.json`).
 - Adds `Play-Vodka-Coop.cmd` with `scripts/launch-vodka-coop.ps1` for Windows, and `play-vodka-coop.sh` for Linux.
 - Adds `scripts/update-coop.sh` and [UPDATER.md](UPDATER.md) for manual updates when VODKA Continued publishes a new stable tag.
 
@@ -23,7 +23,7 @@ This fork runs 4PlayersCoop v2.1.0 with VODKA Continued 1.1.3 on Linux and Windo
 | Item | Requirement |
 | --- | --- |
 | Game | Your own GTA VI Xbox Series build `1.0.2.1` with `game_scarlett_master.exe` timestamp `1794606036` |
-| Host | VODKA Continued 1.1.3 on Windows 10/11 x64 or Linux through Proton/umu |
+| Host | VODKA Continued 1.1.4 on Windows 10/11 x64 or Linux through Proton/umu |
 | CPU | x86-64-v3 (AVX2) |
 | Input | One device per player. Keyboard and mouse count as one device. Xbox/XInput and native USB/Bluetooth PlayStation controllers work at the same time. |
 | Saves | Shared with VODKA Continued. Back up your save folder before installing or updating. |
@@ -32,7 +32,7 @@ The mod runs in offline Story Mode. It has no built-in network multiplayer. Use 
 
 ## Install on Windows
 
-1. Install VODKA Continued 1.1.3 for Windows and confirm that Story Mode starts with your game folder configured.
+1. Install VODKA Continued 1.1.4 for Windows and confirm that Story Mode starts with your game folder configured.
 2. **Back up your VODKA Continued save folder before you continue.** The release archive also includes `IMPORTANT-BACKUP-SAVES.txt` with this warning.
 3. Download the Windows release archive from [Releases](https://github.com/JihacK/4PlayersCoop/releases) and extract it into your VODKA Continued folder or a separate co-op folder. Keep `vodka-coop.exe` beside the VODKA Continued runtime DLLs and folders (`d3dcompiler_47.dll`, `SDL3.dll`, `dlss`, `streamline`, and `shader-replace` when present). Place the co-op files in this layout:
 
@@ -60,13 +60,13 @@ The launcher uses the folder you pass, otherwise it reads `launcher-config.json`
 
 ## Install on Linux
 
-1. Install VODKA Continued 1.1.3 for Linux with a working Proton runtime and a configured game folder. Confirm that single-player Story Mode starts before adding co-op.
+1. Install VODKA Continued 1.1.4 for Linux with a working Proton runtime and a configured game folder. Confirm that single-player Story Mode starts before adding co-op.
 2. **Back up your VODKA Continued save folder before you continue.** The default save folder is `~/.local/share/vodka/data/7952987A/saves`. The release archive also includes `IMPORTANT-BACKUP-SAVES.txt` with this warning.
 3. Download the Linux release archive from [Releases](https://github.com/JihacK/4PlayersCoop/releases) and extract it into a separate co-op folder so the co-op files stay apart from your main VODKA Continued install. Saves still use the main VODKA Continued data folder:
 
 ```bash
 mkdir -p ~/Games/vodka-coop
-tar -xzf 4PlayersCoop-v2.1.0-continued-1.1.3-r3-Linux-x64.tar.gz -C ~/Games/vodka-coop --strip-components=1
+tar -xzf 4PlayersCoop-*-Linux-x64.tar.gz -C ~/Games/vodka-coop --strip-components=1
 ```
 
 4. The release archive includes `linux/`, `d3dcompiler_47.dll`, `SDL3.dll`, and `bindings.ini`. Copy or link the runtime folders from your VODKA Continued installation (`dlss`, `streamline`, and `shader-replace`):
@@ -91,13 +91,13 @@ Check the host log at `~/.cache/vodka/last-run.log` and the plugin log at `~/Gam
 
 ## Build from source
 
-The host patch in this repository applies to VODKA Continued 1.1.3:
+The host patch in this repository applies to VODKA Continued 1.1.4:
 
 ```bash
 git clone https://git.gtahub.st/ClemEsBot1/vodka-continued.git
 cd vodka-continued
-git checkout vodka-continued-1.1.3
-git apply /path/to/4PlayersCoop/patches/vodka-continued-1.1.3-coop.patch
+git checkout vodka-continued-1.1.4
+git apply /path/to/4PlayersCoop/patches/vodka-continued-1.1.4-coop.patch
 ```
 
 Build the host with Rust 1.98.1 for `x86_64-pc-windows-msvc`. On Linux, the updater uses `cargo-xwin` and a DXC binary for shader compilation. On Windows, use an x64 MSVC developer shell and `cargo build --release --target x86_64-pc-windows-msvc -p larp`. Set `RUSTFLAGS="-C target-cpu=x86-64-v3"` for both builds.
@@ -117,12 +117,12 @@ P1 controls the protagonist. Each player from P2 to P4 controls a clone. Open th
 - Clones implement a subset of native GTA VI actions. Police response, wanted levels, and some ambient behavior do not have dedicated co-op rules.
 - The keyboard clone on foot uses P1’s camera frame for movement and auto-aim. Use a controller for each clone when each player needs independent stick look.
 - Assign one device per player. Do not expose a DualShock 4 or DualSense through a virtual Xbox wrapper while using its native HID mode.
-- VODKA Continued 1.1.3 is the tested host. A new VODKA Continued tag can change host internals, so test the F8 menu, input ownership, and camera after each update.
+- VODKA Continued 1.1.4 is the targeted host. A new VODKA Continued tag can change host internals, so test the F8 menu, input ownership, and camera after each update.
 - This project contains no game files and is not affiliated with Rockstar Games or Take-Two Interactive.
 
 ## Credits and source
 
-Original 4PlayersCoop v2.1.0 source, binaries, documentation, and gameplay design by [vyksav](https://github.com/vyksav/4PlayersCoop). The upstream source is available at [vyksav/4PlayersCoop](https://github.com/vyksav/4PlayersCoop), and release files are published on the [upstream releases page](https://github.com/vyksav/4PlayersCoop/releases).
+Original 4PlayersCoop source, binaries, documentation, and gameplay design by [vyksav](https://github.com/vyksav/4PlayersCoop). The upstream source is available at [vyksav/4PlayersCoop](https://github.com/vyksav/4PlayersCoop), and release files are published on the [upstream releases page](https://github.com/vyksav/4PlayersCoop/releases).
 
 VODKA Continued is maintained by ClemEsBot1 and contributors, based on VODKA by skuza. ScriptHook VI, MinHook, Dear ImGui, Zydis, Zycore, and the other bundled components retain their upstream licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the `licenses/` folder.
 
